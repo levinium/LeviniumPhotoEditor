@@ -93,6 +93,8 @@ import com.levinium.photoeditor.model.CropRatio
 import com.levinium.photoeditor.model.RectOp
 import com.levinium.photoeditor.model.ShapeKind
 import com.levinium.photoeditor.model.StepOp
+import com.levinium.photoeditor.model.straightenDegrees
+import java.util.Locale
 import kotlinx.coroutines.launch
 import com.levinium.photoeditor.model.DrawOp
 import com.levinium.photoeditor.model.Filter
@@ -125,6 +127,7 @@ private val TOOLS = listOf(
 
 private val PANEL_HEIGHT = 76.dp
 private const val PAGE_FRACTION = 0.8f
+private const val MAX_STRAIGHTEN = 45f
 private const val HINT_ALPHA = 0.85f
 
 /** One tool at a time; each target is 72 x 64 dp. */
@@ -173,6 +176,12 @@ fun ToolOptions(vm: EditorViewModel, bars: SystemBarSizes, modifier: Modifier = 
             Tool.CROP -> {
                 OptionRow { CropOptions(vm, bars) }
                 OptionRow { CropRatioChoice(vm.cropRatio, onPick = vm::applyCropRatio) }
+                StraightenSlider(
+                    vm.straightenDegrees,
+                    onChange = vm::previewStraighten,
+                    onDone = vm::commitStraighten,
+                    onReset = { vm.setStraighten(0f) },
+                )
             }
             Tool.ROTATE -> OptionRow { RotateOptions(vm) }
             Tool.ADJUST -> AdjustOptions(colorPanel(vm))
@@ -181,7 +190,7 @@ fun ToolOptions(vm: EditorViewModel, bars: SystemBarSizes, modifier: Modifier = 
             Tool.SELECT -> key(vm.selectedId) { OptionRow { SelectOptions(vm) } }
             Tool.FIND_TEXT -> FindTextOptions(
                 FindTextUi(vm.scan, vm.piiKinds, vm.foundToHide.size, vm.pickedWords.size),
-                scanKey = vm.image ?: Unit,
+                scanKey = (vm.image ?: Unit) to vm.ops.straightenDegrees(),
                 actions = foundTextActions(vm),
             )
             Tool.BLUR -> OptionRow { RegionModeChoice(vm.regionMode) { vm.regionMode = it } }
@@ -411,6 +420,32 @@ private fun CropOptions(vm: EditorViewModel, bars: SystemBarSizes) {
         },
         modifier = Modifier.height(52.dp),
     ) { Text("Reset") }
+}
+
+/** Turns the photo up to 45 degrees either way; the grid in the crop frame helps line it up. */
+@Composable
+private fun StraightenSlider(degrees: Float, onChange: (Float) -> Unit, onDone: () -> Unit, onReset: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            "Straighten ${String.format(Locale.ROOT, "%.1f", degrees)}\u00B0",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.width(132.dp),
+        )
+        Slider(
+            value = degrees,
+            onValueChange = onChange,
+            onValueChangeFinished = onDone,
+            valueRange = -MAX_STRAIGHTEN..MAX_STRAIGHTEN,
+            modifier = Modifier.weight(1f).testTag("straighten"),
+        )
+        IconButton(onClick = onReset, enabled = degrees != 0f) {
+            Icon(Icons.Filled.RestartAlt, contentDescription = "Reset straighten")
+        }
+    }
 }
 
 /** Crop shape chips, then a button that turns the shape between portrait and landscape. */

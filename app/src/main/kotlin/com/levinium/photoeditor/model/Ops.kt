@@ -60,6 +60,18 @@ data class RotateOp(override val id: Long, val clockwise: Boolean) : GeometryOp
 @SerialName(OpNames.FLIP)
 data class FlipOp(override val id: Long, val horizontal: Boolean) : GeometryOp
 
+/**
+ * Turns the photo by [degrees] (clockwise on screen, in source orientation) and zooms it to
+ * cover its frame (see [Affine.straighten]). Draw ops are kept in these straightened
+ * coordinates, so the editor maps them along when the angle changes. At most one is in effect.
+ */
+@Serializable
+@SerialName(OpNames.STRAIGHTEN)
+data class StraightenOp(override val id: Long, val degrees: Float) : Op
+
+/** The straighten angle in effect, in degrees; zero when there is none. */
+fun List<Op>.straightenDegrees(): Float = filterIsInstance<StraightenOp>().firstOrNull()?.degrees ?: 0f
+
 /** At most one crop is in effect: the editor replaces it rather than adding another. */
 @Serializable
 @SerialName(OpNames.CROP)
@@ -70,6 +82,9 @@ data class CropOp(override val id: Long, val rect: R) : Op
 sealed interface DrawOp : Op {
     fun moved(d: P): DrawOp
     fun recolored(color: Int): DrawOp
+
+    /** The op carried through [t]. Rectangles become the bounds of their turned corners. */
+    fun mapped(t: Affine): DrawOp
 }
 
 @Serializable
@@ -83,6 +98,7 @@ data class StrokeOp(
 ) : DrawOp {
     override fun moved(d: P) = copy(points = points.map { it + d })
     override fun recolored(color: Int) = copy(color = color)
+    override fun mapped(t: Affine) = copy(points = points.map(t::map), width = width * t.scale)
 }
 
 @Serializable
@@ -97,6 +113,7 @@ data class RectOp(
 ) : DrawOp {
     override fun moved(d: P) = copy(rect = rect.offset(d))
     override fun recolored(color: Int) = copy(color = color)
+    override fun mapped(t: Affine) = copy(rect = t.mapRect(rect), width = width * t.scale)
 }
 
 @Serializable
@@ -104,6 +121,7 @@ data class RectOp(
 data class ArrowOp(override val id: Long, val from: P, val to: P, val color: Int, val width: Float) : DrawOp {
     override fun moved(d: P) = copy(from = from + d, to = to + d)
     override fun recolored(color: Int) = copy(color = color)
+    override fun mapped(t: Affine) = copy(from = t.map(from), to = t.map(to), width = width * t.scale)
 }
 
 /**
@@ -125,6 +143,7 @@ data class TextOp(
 ) : DrawOp {
     override fun moved(d: P) = copy(at = at + d)
     override fun recolored(color: Int) = copy(color = color)
+    override fun mapped(t: Affine) = copy(at = t.map(at), lin = t.timesLinear(lin))
 }
 
 /**
@@ -143,6 +162,7 @@ data class StepOp(
 ) : DrawOp {
     override fun moved(d: P) = copy(at = at + d)
     override fun recolored(color: Int) = copy(color = color)
+    override fun mapped(t: Affine) = copy(at = t.map(at), lin = t.timesLinear(lin))
 }
 
 @Serializable
@@ -150,6 +170,9 @@ data class StepOp(
 data class RegionOp(override val id: Long, val rect: R, val mode: RegionMode) : DrawOp {
     override fun moved(d: P) = copy(rect = rect.offset(d))
     override fun recolored(color: Int) = this
+
+    // The bounds of the turned area: a redaction may grow, never shrink.
+    override fun mapped(t: Affine) = copy(rect = t.mapRect(rect))
 }
 
 /** Distance from [p] to the segment [a]-[b]. */

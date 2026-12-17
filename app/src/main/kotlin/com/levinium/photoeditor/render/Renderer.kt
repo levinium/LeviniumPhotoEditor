@@ -82,7 +82,7 @@ object Renderer {
         val canvas = Canvas(out)
         canvas.scale(scale, scale)
         canvas.save()
-        canvas.concat(geometry.matrix)
+        canvas.concat(geometry.imageMatrix)
         val srcRect = RectF(0f, 0f, geometry.srcWidth.toFloat(), geometry.srcHeight.toFloat())
         canvas.drawBitmap(source, null, srcRect, Paint(Paint.FILTER_BITMAP_FLAG))
         canvas.restore()

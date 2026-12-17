@@ -29,9 +29,11 @@ import com.levinium.photoeditor.io.ImageIo
 import com.levinium.photoeditor.io.LoadedImage
 import com.levinium.photoeditor.io.SessionStore
 import com.levinium.photoeditor.model.AdjustOp
+import com.levinium.photoeditor.model.Affine
 import com.levinium.photoeditor.model.AdjustParam
 import com.levinium.photoeditor.model.CropMath
 import com.levinium.photoeditor.model.CropOp
+import com.levinium.photoeditor.model.DrawOp
 import com.levinium.photoeditor.model.CropRatio
 import com.levinium.photoeditor.model.Filter
 import com.levinium.photoeditor.model.FlipOp
@@ -49,6 +51,8 @@ import com.levinium.photoeditor.model.R
 import com.levinium.photoeditor.model.RegionMode
 import com.levinium.photoeditor.model.ShapeKind
 import com.levinium.photoeditor.model.StepOp
+import com.levinium.photoeditor.model.StraightenOp
+import com.levinium.photoeditor.model.straightenDegrees
 import com.levinium.photoeditor.model.RegionOp
 import com.levinium.photoeditor.model.RotateOp
 import com.levinium.photoeditor.model.Session
@@ -94,6 +98,8 @@ private const val THUMB_MAX_SIDE = 240
 private const val LOG_TAG = "LeviniumRender"
 private const val SESSION_KEY = "session"
 private const val HALF_PIXEL = 0.5f
+private const val MAX_STRAIGHTEN = 45f
+private const val TENTHS = 10f
 
 /** Orientations tried when reading text: as captured, then a quarter turn either way, then upside down. */
 private val SCAN_TURNS: List<List<Op>> = listOf(
@@ -206,6 +212,7 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
 
     /** The image the current scan was made of. */
     private var scannedImage: LoadedImage? = null
+    private var scannedStraighten: List<Op> = emptyList()
 
     var scan by mutableStateOf<ScanState>(ScanState.Idle)
         private set
@@ -235,9 +242,11 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
     fun startScan() {
         val img = image ?: return
         val src = preview ?: return
-        if (img == scannedImage && scan !is ScanState.Failed) return
+        val straight = ops.filterIsInstance<StraightenOp>()
+        if (img == scannedImage && straight == scannedStraighten && scan !is ScanState.Failed) return
         scanJob?.cancel()
         scannedImage = img
+        scannedStraighten = straight
         pickedWords = emptySet()
         scan = ScanState.Running
         val scale = previewScale
@@ -245,7 +254,7 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
             scan = try {
                 val started = SystemClock.elapsedRealtime()
                 val lines = withContext(Dispatchers.Default) {
-                    bestReading(src, img.bitmap.width, img.bitmap.height, scale)
+                    bestReading(src, img.bitmap.width, img.bitmap.height, scale, straight)
                 }
                 if (BuildConfig.LOG_RENDER_TIMES) {
                     val ms = SystemClock.elapsedRealtime() - started
@@ -260,11 +269,17 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
         }
     }
 
-    private suspend fun bestReading(src: Bitmap, width: Int, height: Int, scale: Float): List<OcrLine> {
+    private suspend fun bestReading(
+        src: Bitmap,
+        width: Int,
+        height: Int,
+        scale: Float,
+        straight: List<Op>,
+    ): List<OcrLine> {
         var best: TextScanResult? = null
         for (turns in SCAN_TURNS) {
             currentCoroutineContext().ensureActive()
-            val read = scanTurned(src, width, height, scale, turns)
+            val read = scanTurned(src, width, height, scale, straight + turns)
             if (BuildConfig.LOG_RENDER_TIMES) {
                 Log.d(LOG_TAG, "text scan turns=${turns.size} score=${read.score} mean=${read.meanConfidence}")
             }
@@ -574,6 +589,50 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
     }
 
     fun setCrop(rect: R?) = commit(cropOpsWith(ops, rect))
+
+    // ---- straighten ----
+
+    private var straightenId: Long? = null
+
+    /** -1 when the orientation mirrors the image, so the slider still turns it clockwise. */
+    private val turnSign get() = if (rendered?.geometry?.mirrored == true) -1f else 1f
+
+    /** The straighten angle on show, as the slider shows it (clockwise on screen). */
+    val straightenDegrees get() = shownOps.straightenDegrees() * turnSign
+
+    /**
+     * [base] with the photo turned to [shown] degrees (clockwise on screen). Annotations move with
+     * the photo; the crop frame stays where it is.
+     */
+    private fun straightenedOps(base: List<Op>, shown: Float): List<Op> {
+        val img = image ?: return base
+        val w = img.bitmap.width.toFloat()
+        val h = img.bitmap.height.toFloat()
+        val deg = ((shown * turnSign).coerceIn(-MAX_STRAIGHTEN, MAX_STRAIGHTEN) * TENTHS).roundToInt() / TENTHS
+        val old = base.straightenDegrees()
+        if (deg == old) return base
+        val t = Affine.straighten(w, h, old).inverse().then(Affine.straighten(w, h, deg))
+        val rest = base.mapNotNull { op ->
+            when (op) {
+                is StraightenOp -> null
+                is DrawOp -> op.mapped(t)
+                else -> op
+            }
+        }
+        if (deg == 0f) return rest
+        val id = base.filterIsInstance<StraightenOp>().firstOrNull()?.id
+            ?: straightenId ?: newId().also { straightenId = it }
+        return listOf(StraightenOp(id, deg)) + rest
+    }
+
+    fun previewStraighten(shown: Float) = setLive(straightenedOps(ops, shown))
+
+    fun commitStraighten() {
+        liveOps?.let { commit(it) }
+        straightenId = null
+    }
+
+    fun setStraighten(shown: Float) = commit(straightenedOps(ops, shown))
 
     /** The crop shape the frame keeps while dragging; [CropRatio.FREE] keeps none. */
     var cropRatio by mutableStateOf(CropRatio.FREE)

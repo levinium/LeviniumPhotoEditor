@@ -59,7 +59,9 @@ No Google Play Services, no network permission, no ads, no analytics.
    - **Crop:** drag any edge or corner, or drag inside the frame to move it. Use the presets to
      drop the status or navigation bar. **Reset** removes the crop. The shape chips (Free,
      Original, Square, 4:3, 3:2, 16:9) fit the largest frame of that shape and keep it while
-     you drag; the turn button switches it between portrait and landscape.
+     you drag; the turn button switches it between portrait and landscape. **Straighten**
+     turns the photo up to 45 degrees either way and zooms it just enough to leave no empty
+     corners; markup already drawn turns with it.
    - **Rotate:** rotate and flip buttons. **Reset** undoes all rotation and flipping.
    - **Adjust:** pick a setting (a dot marks the ones in use) and drag its slider.
    - **Filters:** tap a thumbnail, then set its strength.
@@ -126,6 +128,7 @@ Release builds are signed when a `keystore.properties` file (`keyAlias`, `keyPas
 | Tool bar and tool options | `ui/Tools.kt` |
 | Text recognition (Tesseract) | `ocr/TextScanner.kt` |
 | Finding personal data in text | `model/TextScan.kt` (unit tested) |
+| Straighten transform | `model/Affine.kt` (unit tested) |
 
 Every coordinate in an operation is in source-bitmap pixels. Rotate and flip operations build
 one matrix from source to "oriented" pixels, and the crop is applied last, so rotating after
@@ -156,7 +159,6 @@ Everything in *Features* above.
 
 ### Phase 1.x: polish
 
-- Straighten (turn by a small angle while cropping).
 - Nav bar preset for landscape screenshots with a side navigation bar.
 - Translations, a proper launcher icon and store listing (F-Droid).
 

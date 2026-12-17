@@ -67,6 +67,15 @@ class SessionTest {
     }
 
     @Test
+    fun straightenRoundTrips() {
+        val ops = listOf(StraightenOp(20, -3.4f), arrow)
+        val json = Session.of("u", 21, "CROP", History(ops), emptyList()).encode()
+        assertTrue(json, json.contains("\"type\":\"straighten\""))
+        assertEquals(ops, Session.decode(json)!!.history.current)
+        assertEquals(-3.4f, ops.straightenDegrees(), 0f)
+    }
+
+    @Test
     fun sessionsFromBeforeMarkupExtrasStillLoad() {
         val old = Session.of("u", 3, null, History(listOf(rect, text)), emptyList()).encode()
             .replace(",\"shape\":\"RECT\",\"filled\":false", "")

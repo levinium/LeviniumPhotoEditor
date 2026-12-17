@@ -6,6 +6,9 @@ import android.graphics.RectF
 /**
  * The orientation the geometry ops produce: [matrix] maps source pixels to oriented pixels,
  * and the oriented image is [width] x [height].
+ *
+ * Op coordinates are straightened source pixels: [imageMatrix] (straighten, then [matrix]) draws
+ * the photo itself, and [matrix] maps everything placed on it.
  */
 class Geometry(val srcWidth: Int, val srcHeight: Int, ops: List<Op>) {
     val matrix = Matrix()
@@ -14,6 +17,12 @@ class Geometry(val srcWidth: Int, val srcHeight: Int, ops: List<Op>) {
         private set
     var height = srcHeight
         private set
+
+    /** Source pixels of the photo to oriented pixels. */
+    val imageMatrix = Matrix()
+
+    /** True when the orientation mirrors the image, which reverses the sense of a turn. */
+    val mirrored: Boolean
 
     init {
         for (op in ops) {
@@ -24,6 +33,12 @@ class Geometry(val srcWidth: Int, val srcHeight: Int, ops: List<Op>) {
             }
         }
         matrix.invert(inverse)
+        val s = Affine.straighten(srcWidth.toFloat(), srcHeight.toFloat(), ops.straightenDegrees())
+        imageMatrix.setValues(floatArrayOf(s.a, s.b, s.tx, s.c, s.d, s.ty, 0f, 0f, 1f))
+        imageMatrix.postConcat(matrix)
+        val v = FloatArray(9)
+        matrix.getValues(v)
+        mirrored = v[Matrix.MSCALE_X] * v[Matrix.MSCALE_Y] - v[Matrix.MSKEW_X] * v[Matrix.MSKEW_Y] < 0
     }
 
     private fun rotate(clockwise: Boolean) {

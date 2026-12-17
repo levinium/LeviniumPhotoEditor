@@ -187,7 +187,8 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
             when (vm.tool) {
                 Tool.CROP -> {
                     val frame = map.screenRect(liveCrop ?: g.orientedCrop(vm.shownOps))
-                    drawCropFrame(frame, imageRect, liveCrop != null)
+                    // The grid shows while the frame is dragged or the photo is being straightened.
+                    drawCropFrame(frame, imageRect, liveCrop != null || vm.liveOps != null)
                 }
                 Tool.SELECT -> vm.shownOps.firstOrNull { it.id == vm.selectedId }
                     ?.let { drawSelection(map, rendered, it) }

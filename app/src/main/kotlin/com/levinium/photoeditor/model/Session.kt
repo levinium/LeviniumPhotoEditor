@@ -78,5 +78,6 @@ internal object OpNames {
     const val TEXT = "text"
     const val REGION = "region"
     const val STEP = "step"
+    const val STRAIGHTEN = "straighten"
     const val ADJUST = "adjust"
 }

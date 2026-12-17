@@ -33,6 +33,11 @@ facts that a new session on any computer needs on top of it.
 - **Find text scans the image as captured**, not as the user rotated it, and tries other
   quarter turns only when unsure (`SURE_CONFIDENCE`, `SURE_SCORE` in `EditorViewModel.kt`,
   tuned on the phone: upright text scored ~198 at 94% mean confidence, sideways 0 to 29).
+- **Straighten turns the photo, not the frame.** `StraightenOp` acts on source pixels first
+  (`Geometry.imageMatrix`) and zooms to cover; draw-op coordinates are straightened source
+  pixels, so `EditorViewModel.straightenedOps` maps them (`DrawOp.mapped`) whenever the angle
+  changes. Region areas become their turned bounds: they may grow, never shrink. The crop is
+  not mapped.
 - **Test screenshots stay out of git.** `test-shots/` is gitignored because device screenshots
   show personal data (calendar, notifications).
 
