@@ -2,7 +2,7 @@ A photo and screenshot editor that never goes online. It has no network permissi
 
 <b>Made for screenshots</b>
 <ul>
-<li>Pick it from the screenshot Edit button or any share sheet.</li>
+<li>Pick it from the screenshot Edit button or any share sheet, or open it to browse your recent photos and folders.</li>
 <li>A crop that works right at the edges of a full-screen screenshot.</li>
 <li>Remove status bar and Remove nav bar cut this phone's bars in one tap.</li>
 </ul>
@@ -35,7 +35,7 @@ A photo and screenshot editor that never goes online. It has no network permissi
 
 <b>Never lose an edit</b>
 <ul>
-<li>Unlimited undo and redo.</li>
+<li>Unlimited undo and redo, with a list of every step to jump back to.</li>
 <li>If Android closes the app in the background, it comes back with every edit and the whole undo history.</li>
 <li>Saves a copy at full resolution by default; overwriting the original asks first.</li>
 </ul>

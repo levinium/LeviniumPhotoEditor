@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.levinium.photoeditor.EditorViewModel
 import com.levinium.photoeditor.SystemBarSizes
+import com.levinium.photoeditor.Tool
 import com.levinium.photoeditor.model.TextOp
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,9 +61,13 @@ fun EditorScreen(vm: EditorViewModel, bars: SystemBarSizes, onExit: () -> Unit) 
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     var confirmOverwrite by remember { mutableStateOf(false) }
-    var confirmDiscard by remember { mutableStateOf(false) }
+    var confirmClose by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var aboutOpen by remember { mutableStateOf(false) }
+    var historyOpen by remember { mutableStateOf(false) }
+    fun requestClose() {
+        if (vm.isDirty && vm.loadError == null) confirmClose = true else onExit()
+    }
 
     val writeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         if (it.resultCode == Activity.RESULT_OK) vm.overwrite() else vm.message = "Overwrite cancelled"
@@ -95,7 +101,15 @@ fun EditorScreen(vm: EditorViewModel, bars: SystemBarSizes, onExit: () -> Unit) 
         }
     }
 
-    BackHandler(enabled = vm.isDirty) { confirmDiscard = true }
+    // Back steps out of the open tool first; with none open it closes the photo.
+    BackHandler {
+        if (vm.tool != Tool.NONE) {
+            vm.tool = Tool.NONE
+            vm.selectedId = null
+        } else {
+            requestClose()
+        }
+    }
 
     Scaffold(
         // The tool bar pads itself for the navigation bar; the top app bar pads for the status bar.
@@ -106,12 +120,18 @@ fun EditorScreen(vm: EditorViewModel, bars: SystemBarSizes, onExit: () -> Unit) 
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = { if (vm.isDirty) confirmDiscard = true else onExit() }) {
+                    IconButton(onClick = ::requestClose) {
                         Icon(Icons.Filled.Close, contentDescription = "Close")
                     }
                 },
                 actions = {
-                    IconButton(onClick = vm::undo, enabled = vm.canUndo) {
+                    // A long press on Undo lists every step to jump to.
+                    LongPressIconButton(
+                        onClick = vm::undo,
+                        onLongClick = { historyOpen = true },
+                        enabled = vm.canUndo || vm.canRedo,
+                        dimmed = !vm.canUndo,
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
                     }
                     IconButton(onClick = vm::redo, enabled = vm.canRedo) {
@@ -146,6 +166,14 @@ fun EditorScreen(vm: EditorViewModel, bars: SystemBarSizes, onExit: () -> Unit) 
                                 },
                             )
                             DropdownMenuItem(
+                                text = { Text("Edit history") },
+                                enabled = vm.canUndo || vm.canRedo,
+                                onClick = {
+                                    menuOpen = false
+                                    historyOpen = true
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("About") },
                                 onClick = {
                                     menuOpen = false
@@ -175,7 +203,7 @@ fun EditorScreen(vm: EditorViewModel, bars: SystemBarSizes, onExit: () -> Unit) 
             } else {
                 EditorCanvas(vm, Modifier.weight(1f))
                 // No tools for an image that could not be opened: they would wait for it forever.
-                ToolOptions(vm, bars)
+                if (vm.tool != Tool.NONE) ToolOptions(vm, bars)
                 ToolBar(vm)
             }
         }
@@ -196,19 +224,32 @@ fun EditorScreen(vm: EditorViewModel, bars: SystemBarSizes, onExit: () -> Unit) 
         )
     }
 
-    if (confirmDiscard) {
+    if (confirmClose) {
         AlertDialog(
-            onDismissRequest = { confirmDiscard = false },
-            title = { Text("Discard changes?") },
-            text = { Text("Your edits have not been saved.") },
+            onDismissRequest = { confirmClose = false },
+            title = { Text("Save your changes?") },
+            text = { Text("This photo has edits that are not saved yet.") },
             confirmButton = {
                 Button(onClick = {
-                    confirmDiscard = false
-                    onExit()
-                }) { Text("Discard") }
+                    confirmClose = false
+                    vm.saveCopy(then = onExit)
+                }) { Text("Save copy") }
             },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        confirmClose = false
+                        onExit()
+                    }) { Text("Discard") }
+                    TextButton(onClick = { confirmClose = false }) { Text("Cancel") }
+                }
+            },
         )
+    }
+
+    if (historyOpen) {
+        val (steps, applied) = remember(vm.ops) { vm.historySteps() }
+        HistorySheet(steps, applied, onPick = vm::jumpTo, onDismiss = { historyOpen = false })
     }
 
     vm.textDraft?.let { draft -> TextDialog(vm, draft.text) }

@@ -149,7 +149,7 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                     Tool.SELECT -> selectGesture(ctx, vm, currentRendered, map, down, slopPx)
                     Tool.FIND_TEXT -> pickWordsGesture(ctx, vm, currentRendered, map, down, slopPx)
                     Tool.FACES -> faceTapGesture(ctx, vm, currentRendered, map, down)
-                    Tool.ROTATE, Tool.ADJUST, Tool.FILTERS -> Unit
+                    Tool.NONE, Tool.ROTATE, Tool.ADJUST, Tool.FILTERS -> Unit
                 }
                 // A tool that ignored the touch still lets a second finger turn it into a pinch.
                 if (!ctx.done) track(ctx, down) {}
@@ -198,6 +198,7 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                 else -> Unit
             }
         }
+        StepNoteBanner(vm.stepNote, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
         if (zoom > 1.01f) {
             FilledTonalButton(
                 onClick = {

@@ -165,8 +165,9 @@ fun ToolBar(vm: EditorViewModel, modifier: Modifier = Modifier) {
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                     .clickable {
-                        vm.tool = def.tool
-                        if (def.tool != Tool.SELECT) vm.selectedId = null
+                        // Tapping the open tool again closes it, as Back does.
+                        vm.tool = if (selected) Tool.NONE else def.tool
+                        if (vm.tool != Tool.SELECT) vm.selectedId = null
                     }
                     .testTag("tool-${def.tool.name.lowercase()}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -200,6 +201,7 @@ fun ToolOptions(vm: EditorViewModel, bars: SystemBarSizes, modifier: Modifier = 
                     onReset = { vm.setStraighten(0f) },
                 )
             }
+            Tool.NONE -> Unit
             Tool.ROTATE -> OptionRow { RotateOptions(vm) }
             Tool.ADJUST -> AdjustOptions(colorPanel(vm))
             Tool.FILTERS -> FilterOptions(colorPanel(vm), vm.filterThumbs)

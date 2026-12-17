@@ -68,6 +68,17 @@ facts that a new session on any computer needs on top of it.
   pixels, so `EditorViewModel.straightenedOps` maps them (`DrawOp.mapped`) whenever the angle
   changes. Region areas become their turned bounds: they may grow, never shrink. The crop is
   not mapped.
+- **Back closes the innermost thing first.** A photo opens on `Tool.NONE`. Back (or tapping the
+  open tool) returns to `NONE`; Back on `NONE` closes the photo, asking Save copy / Discard /
+  Cancel when `isDirty`. Closing returns to the gallery, or ends the activity when another app
+  sent the photo (`EditorActivity.broughtImage`). Keep `NONE` handled in every `when (vm.tool)`.
+- **The gallery reads MediaStore** with `READ_MEDIA_IMAGES` (plus `READ_MEDIA_VISUAL_USER_SELECTED`
+  on 14+, `READ_EXTERNAL_STORAGE` up to 32). It is optional: the system photo picker and
+  `OpenDocument` stay as ways in that need no permission. No image-loading library: thumbnails
+  come from `ContentResolver.loadThumbnail` with an `LruCache`.
+- **Undo names its step** from the before/after op lists (`model/EditSteps.kt`, unit tested), so
+  a new op type needs a name there. Multi-op actions (Hide found, Hide faces) must stay one
+  `commit` so they undo as one step.
 - **Test screenshots stay out of git.** `test-shots/` is gitignored because device screenshots
   show personal data (calendar, notifications).
 

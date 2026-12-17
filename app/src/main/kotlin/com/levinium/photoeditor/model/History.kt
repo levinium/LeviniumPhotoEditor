@@ -34,6 +34,13 @@ class History(initial: List<Op> = emptyList()) {
         return current
     }
 
+    /** Goes straight to state [target], as many steps back or forward as that is. */
+    fun jumpTo(target: Int): List<Op> {
+        require(target in list.indices)
+        index = target
+        return current
+    }
+
     companion object {
         /** Rebuilds a history from what [states] and [index] reported. */
         fun restore(states: List<List<Op>>, index: Int): History {

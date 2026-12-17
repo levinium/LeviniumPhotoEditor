@@ -89,13 +89,22 @@ filters shown as live thumbnails of your photo, each with a strength slider.
 ## Everything it does
 
 - **Opens from anywhere.** Handles `ACTION_EDIT` and `ACTION_SEND` for `image/*`, so it shows
-  up in the screenshot Edit picker and in share sheets. The launcher icon opens the system photo
-  picker.
+  up in the screenshot Edit picker and in share sheets; closing the photo returns to that app.
+- **Its own gallery.** The launcher icon opens **Recent** (every photo, newest first) and
+  **Folders** (Camera, Screenshots, Download and the rest, with a count). Tap a photo to edit it;
+  closing it comes back here, and saved copies show up straight away. On Android 14 you can
+  allow only the photos you choose. Without access, **Pick one photo instead** uses Android's
+  photo picker, and **Browse files** (the folder icon) opens any image through the file picker.
 - **Non-destructive editing.** The document is the original bitmap plus an ordered list of
   operations. Nothing is baked in until you save, so every operation stays editable for the
   whole session: move or resize a box, recolour an arrow, retype a text, switch a blur to
   pixelate, or change the crop after you have drawn on the image.
-- **Unlimited undo and redo.**
+- **Unlimited undo and redo.** Each undo or redo says what it did ("Undo: Arrow", "Redo: Box
+  (5)"), so a change you cannot see on screen is not undone silently. Long-press **Undo** (or
+  *Edit history* in the menu) for the list of every step, and tap one to go straight back to it.
+- **Back does the expected thing.** A photo opens with no tool picked. Back (or tapping the open
+  tool again) closes the tool; Back with no tool closes the photo, and asks first if there are
+  unsaved edits: **Save copy**, **Discard** or **Cancel**.
 - **Nothing lost in the background.** If Android closes the app while you are in another app,
   coming back to it from Recents reopens the photo with every edit and the whole undo history.
 - **A crop that works at the edges.** The image always has at least 32 dp of free space on
@@ -136,9 +145,10 @@ filters shown as live thumbnails of your photo, each with a strength slider.
 
 ## Using it
 
-1. Take a screenshot and tap **Edit** in the screenshot preview.
-2. Pick **Levinium Photo Editor** (choose *Always* to skip the picker next time).
-3. Pick a tool from the bottom bar. Only one tool is active at a time:
+1. Take a screenshot and tap **Edit** in the screenshot preview, and pick **Levinium Photo
+   Editor** (choose *Always* to skip the picker next time). Or open the app and tap a photo in
+   **Recent** or **Folders**.
+2. Pick a tool from the bottom bar. Only one tool is active at a time:
    - Rows that are wider than the screen show a fade and an arrow at each edge with more to
      see. Swipe the row, or tap the arrow.
    - **Crop:** drag any edge or corner, or drag inside the frame to move it. Use the presets to
@@ -207,7 +217,8 @@ named as on the releases page, to `<build dir>/dist`. Each APK's version code is
 |---|---|
 | Edit model (operations) | `model/Ops.kt` |
 | Orientation from rotate/flip ops | `model/Geometry.kt` |
-| Undo/redo | `model/History.kt` |
+| Undo/redo, step names, history list | `model/History.kt`, `model/EditSteps.kt` (unit tested), `ui/History.kt` |
+| Gallery start screen | `ui/GalleryScreen.kt`, `GalleryViewModel.kt`, `io/MediaLibrary.kt`, `io/Thumbnails.kt` |
 | Session kept across process death | `model/Session.kt` (unit tested), `io/SessionStore.kt` |
 | Crop hit-testing and dragging | `model/CropMath.kt` (unit tested) |
 | Rendering, blur, pixelate | `render/Renderer.kt` |

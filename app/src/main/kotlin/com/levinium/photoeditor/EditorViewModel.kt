@@ -32,6 +32,7 @@ import com.levinium.photoeditor.io.ImageIo
 import com.levinium.photoeditor.io.LoadedImage
 import com.levinium.photoeditor.io.SessionStore
 import com.levinium.photoeditor.model.AdjustOp
+import com.levinium.photoeditor.model.EditSteps
 import com.levinium.photoeditor.model.AdjustParam
 import com.levinium.photoeditor.model.Affine
 import com.levinium.photoeditor.model.CropMath
@@ -64,6 +65,7 @@ import com.levinium.photoeditor.model.straightenDegrees
 import com.levinium.photoeditor.model.union
 import com.levinium.photoeditor.ocr.TextScanResult
 import com.levinium.photoeditor.ocr.TextScanner
+import com.levinium.photoeditor.render.Previews
 import com.levinium.photoeditor.render.Renderer
 import java.util.UUID
 import kotlin.math.max
@@ -81,6 +83,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class Tool {
+    /** No tool picked: the photo can be zoomed and panned, and Back closes it. */
+    NONE,
     CROP, FIND_TEXT, FACES, ERASE, ROTATE, ADJUST, FILTERS, SELECT, PEN, HIGHLIGHTER, RECT, ARROW, TEXT, STEP, BLUR,
 }
 
@@ -140,6 +144,9 @@ private const val FACE_BOTTOM_PAD = 0.1f
 /** A text being typed: new at [at] with [lin], or an edit of [editingId]. */
 data class TextDraft(val at: P, val lin: List<Float>, val text: String = "", val editingId: Long? = null)
 
+/** A short note on what undo or redo just did; [seq] differs for each one, so a repeat shows again. */
+data class StepNote(val text: String, val seq: Int)
+
 val PALETTE = listOf(
     Color.rgb(0xE5, 0x39, 0x35), Color.rgb(0xFB, 0x8C, 0x00), Color.rgb(0xFD, 0xD8, 0x35),
     Color.rgb(0x43, 0xA0, 0x47), Color.rgb(0x1E, 0x88, 0xE5), Color.rgb(0x8E, 0x24, 0xAA),
@@ -193,7 +200,7 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
     private var draft: Bitmap? = null
     private var draftScale = 1f
 
-    var tool by mutableStateOf(Tool.CROP)
+    var tool by mutableStateOf(Tool.NONE)
     var adjustParam by mutableStateOf(AdjustParam.BRIGHTNESS)
 
     /** Held down by the Before button: render without the colour step. */
@@ -574,7 +581,8 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
                         val ms = SystemClock.elapsedRealtime() - started
                         Log.d(LOG_TAG, "render ${bmp.width}x${bmp.height} in $ms ms")
                     }
-                    rendered = result
+                    // A photo closed or replaced while this rendered must not show it.
+                    if (image === img) rendered = result
                 }
         }
     }
@@ -603,27 +611,34 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
                 .distinctUntilChanged()
                 .collectLatest { (img, visible, frameOps) ->
                     if (img == null || !visible) return@collectLatest
-                    val src = img.bitmap
-                    val thumbs = withContext(Dispatchers.Default) {
-                        val s = min(1f, THUMB_MAX_SIDE.toFloat() / max(src.width, src.height))
-                        val tiny = src.scale(
-                            max(1, (src.width * s).roundToInt()),
-                            max(1, (src.height * s).roundToInt()),
-                        )
-                        val g = Geometry(src.width, src.height, frameOps)
-                        val c = g.orientedCrop(frameOps)
-                        Filter.entries.associateWith { f ->
-                            val full = Renderer.renderOriented(tiny, frameOps + AdjustOp(0, f), g, s, c)
-                            val l = (c.l * s).roundToInt().coerceIn(0, full.width - 1)
-                            val t = (c.t * s).roundToInt().coerceIn(0, full.height - 1)
-                            val w = (c.width * s).roundToInt().coerceIn(1, full.width - l)
-                            val h = (c.height * s).roundToInt().coerceIn(1, full.height - t)
-                            Bitmap.createBitmap(full, l, t, w, h)
-                        }
+                    filterThumbs = withContext(Dispatchers.Default) {
+                        Previews.filterThumbs(img.bitmap, frameOps, THUMB_MAX_SIDE)
                     }
-                    filterThumbs = thumbs
                 }
         }
+    }
+
+    /** Starts the edit afresh, or where [restore] left it: history, tool, scans and selection. */
+    private fun resetEdit(restore: Session?) {
+        scanJob?.cancel()
+        scan = ScanState.Idle
+        faceJob?.cancel()
+        faces = FaceState.Idle
+        faceKey = null
+        skippedFaces = emptySet()
+        scannedImage = null
+        pickedWords = emptySet()
+        history = restore?.history ?: History()
+        ops = history.current
+        savedOps = restore?.savedOps ?: ops
+        liveOps = null
+        selectedId = null
+        textDraft = null
+        stepNote = null
+        nextId = restore?.nextId ?: nextId
+        tool = Tool.entries.firstOrNull { it.name == restore?.tool } ?: Tool.NONE
+        cropRatio = CropRatio.entries.firstOrNull { it.name == restore?.cropRatio } ?: CropRatio.FREE
+        refreshFlags()
     }
 
     fun load(uri: Uri, restore: Session? = null) {
@@ -633,44 +648,22 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
             busy = true
             try {
                 val loaded = withContext(Dispatchers.IO) { ImageIo.load(getApplication(), uri) }
-                withContext(Dispatchers.Default) {
-                    makePreview(loaded.bitmap, PREVIEW_MAX_SIDE).let { (b, s) -> preview = b; previewScale = s }
-                    makePreview(loaded.bitmap, DRAFT_MAX_SIDE).let { (b, s) -> draft = b; draftScale = s }
+                val (prev, drf) = withContext(Dispatchers.Default) {
+                    Previews.shrink(loaded.bitmap, PREVIEW_MAX_SIDE) to Previews.shrink(loaded.bitmap, DRAFT_MAX_SIDE)
                 }
+                // Closed, or another photo opened, while this one was loading.
+                if (sourceUri != uri) return@launch
+                prev.let { (b, s) -> preview = b; previewScale = s }
+                drf.let { (b, s) -> draft = b; draftScale = s }
                 image = loaded
-                scanJob?.cancel()
-                scan = ScanState.Idle
-                faceJob?.cancel()
-                faces = FaceState.Idle
-                faceKey = null
-                skippedFaces = emptySet()
-                scannedImage = null
-                pickedWords = emptySet()
-                history = restore?.history ?: History()
-                ops = history.current
-                savedOps = restore?.savedOps ?: emptyList()
-                restore?.let { s ->
-                    nextId = s.nextId
-                    tool = Tool.entries.firstOrNull { it.name == s.tool } ?: tool
-                    cropRatio = CropRatio.entries.firstOrNull { it.name == s.cropRatio } ?: CropRatio.FREE
-                }
-                refreshFlags()
+                resetEdit(restore)
             } catch (e: Exception) {
-                loadError = e.message ?: e.javaClass.simpleName
+                if (sourceUri == uri) loadError = e.message ?: e.javaClass.simpleName
             } finally {
-                busy = false
+                // A newer load owns the flag; close() clears it for a load it abandoned.
+                if (sourceUri == uri) busy = false
             }
         }
-    }
-
-    private fun makePreview(full: Bitmap, maxSide: Int): Pair<Bitmap, Float> {
-        val longest = max(full.width, full.height)
-        if (longest <= maxSide) return full to 1f
-        val s = maxSide.toFloat() / longest
-        val w = max(1, (full.width * s).roundToInt())
-        val h = max(1, (full.height * s).roundToInt())
-        // Use the proxy's real scale, which rounding makes slightly different from s.
-        return full.scale(w, h) to w.toFloat() / full.width
     }
 
     fun newId() = nextId++
@@ -700,17 +693,54 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
         liveOps = next
     }
 
+    /** What the last undo or redo did, shown briefly over the photo; [StepNote.seq] tells repeats apart. */
+    var stepNote by mutableStateOf<StepNote?>(null)
+        private set
+
     fun undo() {
+        if (!history.canUndo) return
+        val label = EditSteps.describe(history.states[history.index - 1], history.current)
         ops = history.undo()
-        liveOps = null
-        selectedId = selectedId?.takeIf { id -> ops.any { it.id == id } }
-        refreshFlags()
+        afterStep("Undo: $label")
     }
 
     fun redo() {
+        if (!history.canRedo) return
         ops = history.redo()
+        afterStep("Redo: " + EditSteps.describe(history.states[history.index - 1], history.current))
+    }
+
+    /** Every step so far, oldest first, and how many of them are applied now. */
+    fun historySteps(): Pair<List<String>, Int> = EditSteps.describeAll(history.states) to history.index
+
+    /** Undoes or redoes as many steps as it takes to reach the state after [applied] steps. */
+    fun jumpTo(applied: Int) {
+        if (applied == history.index) return
+        ops = history.jumpTo(applied)
+        afterStep(if (applied == 0) "Back to the original" else "${history.index} of ${history.states.lastIndex} steps")
+    }
+
+    private fun afterStep(note: String) {
         liveOps = null
+        selectedId = selectedId?.takeIf { id -> ops.any { it.id == id } }
+        stepNote = StepNote(note, (stepNote?.seq ?: 0) + 1)
         refreshFlags()
+    }
+
+    /**
+     * Leaves the photo for the gallery: forgets the edit and its session. Unsaved changes are
+     * lost, so the screen asks first.
+     */
+    fun close() {
+        endSession()
+        image = null
+        sourceUri = null
+        busy = false
+        loadError = null
+        rendered = null
+        preview = null
+        draft = null
+        resetEdit(null)
     }
 
     private fun refreshFlags() {
@@ -843,7 +873,8 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
         return withContext(Dispatchers.Default) { Renderer.export(img.bitmap, snapshot) }
     }
 
-    fun saveCopy() {
+    /** Saves a copy; [then] runs once it is written (not when a permission must be asked first). */
+    fun saveCopy(then: (() -> Unit)? = null) {
         val img = image ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(getApplication(), Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
@@ -857,6 +888,7 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
             withContext(Dispatchers.IO) { ImageIo.saveCopy(getApplication(), bmp, img.displayName, img.mime) }
             savedOps = ops
             message = "Saved a copy to Pictures/Edited"
+            then?.invoke()
         }
     }
 
