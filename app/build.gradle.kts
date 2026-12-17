@@ -1,3 +1,4 @@
+import com.android.build.api.variant.FilterConfiguration
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.io.FileInputStream
@@ -20,7 +21,17 @@ val leviniumVersionName = project.property("LEVINIUM_VERSION_NAME").toString()
 val leviniumVersionCode = project.property("LEVINIUM_VERSION_CODE").toString().toInt()
 
 base {
-    archivesName = "levinium-photo-editor-$leviniumVersionCode"
+    archivesName = "levinium-photo-editor-$leviniumVersionName"
+}
+
+// One APK per processor type, plus a universal one. Each gets its own version code (the
+// version code times 10 plus this number), as F-Droid needs, and so that an update never
+// replaces an ABI-specific APK with the universal one.
+val abiVersionCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 3)
+
+// -Pabi=arm64-v8a builds that one APK and no universal one (F-Droid builds each on its own).
+val onlyAbi: String? = findProperty("abi")?.toString()?.also {
+    require(it in abiVersionCodes) { "abi must be one of ${abiVersionCodes.keys}" }
 }
 
 android {
@@ -33,9 +44,14 @@ android {
         versionName = leviniumVersionName
         versionCode = leviniumVersionCode
         buildConfigField("boolean", "LOG_RENDER_TIMES", "false")
-        // Tesseract's native code is about 7.5 MB per ABI: ship phones (64 and 32-bit ARM)
-        // and the x86_64 emulator, not 32-bit x86.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include(*(onlyAbi?.let { arrayOf(it) } ?: abiVersionCodes.keys.toTypedArray()))
+            isUniversalApk = onlyAbi == null
+        }
     }
     // Tesseract reads its model from a file; stored uncompressed, it copies out quickly.
     // Native libraries (Tesseract, ONNX Runtime) are compressed in the APK: about a third of the
@@ -43,6 +59,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // 32-bit x86 has no phones left; the universal APK would carry its 10 MB for nothing.
+            excludes += "lib/x86/**"
         }
     }
 
@@ -116,6 +134,27 @@ android {
         checkReleaseBuilds = false
         abortOnError = true
         warningsAsErrors = false
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
+            output.versionCode.set(leviniumVersionCode * 10 + (abiVersionCodes[abi] ?: 0))
+        }
+    }
+}
+
+// Release APKs under the names GitHub Releases shows: LeviniumPhotoEditor-0.1.0-arm64-v8a.apk.
+tasks.register<Copy>("releaseApks") {
+    dependsOn("assembleRelease")
+    from(layout.buildDirectory.dir("outputs/apk/release"))
+    include("*.apk")
+    into(layout.buildDirectory.dir("dist"))
+    rename { name ->
+        name.replace("levinium-photo-editor-", "LeviniumPhotoEditor-")
+            .replace("-release", "")
     }
 }
 

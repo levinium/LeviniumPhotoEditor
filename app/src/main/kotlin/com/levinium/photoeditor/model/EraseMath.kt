@@ -14,6 +14,13 @@ object EraseMath {
     const val MAX_INPUT = 1536
 
     /**
+     * Holes are scaled down to this long side too. A hole 384 px across in the model's input
+     * (a Large stroke over a ball near the horizon) came back with an orange shape invented in
+     * it; 320 and 256 filled it cleanly.
+     */
+    const val MAX_HOLE = 256
+
+    /**
      * The part of a [w] x [h] photo shown to the model for [hole]: the hole with its own size
      * around it on every side, grown to [minSide] where the photo allows, moved inside the photo.
      */
@@ -45,6 +52,10 @@ object EraseMath {
         return floor(max(0f, lo)) to ceil(min(limit.toFloat(), hi))
     }
 
-    /** The scale that brings [area] down to [maxSide] on its long side; 1 when it fits. */
-    fun inputScale(area: R, maxSide: Int = MAX_INPUT): Float = min(1f, maxSide / max(area.width, area.height))
+    /**
+     * The scale that brings [area] down to [maxSide] and [hole] down to [maxHole] on their long
+     * sides; 1 when both fit.
+     */
+    fun inputScale(area: R, hole: R, maxSide: Int = MAX_INPUT, maxHole: Int = MAX_HOLE): Float =
+        minOf(1f, maxSide / max(area.width, area.height), maxHole / max(hole.width, hole.height))
 }

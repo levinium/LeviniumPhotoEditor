@@ -48,7 +48,7 @@ class ObjectEraser(context: Context) : AutoCloseable {
         )
         if (hole.width < 1f || hole.height < 1f) return null
         val area = EraseMath.context(hole, src.width, src.height)
-        val s = EraseMath.inputScale(area)
+        val s = EraseMath.inputScale(area, hole)
         val photo = Renderer.photoArea(src, base, area, s)
         val path = Path()
         points.forEachIndexed { i, p ->

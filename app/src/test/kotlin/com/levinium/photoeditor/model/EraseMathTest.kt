@@ -31,7 +31,15 @@ class EraseMathTest {
 
     @Test
     fun largeAreasAreScaledDown() {
-        assertEquals(1f, EraseMath.inputScale(R(0f, 0f, 1000f, 800f)), 0f)
-        assertEquals(0.5f, EraseMath.inputScale(R(0f, 0f, 3072f, 2000f)), 0f)
+        val small = R(0f, 0f, 100f, 100f)
+        assertEquals(1f, EraseMath.inputScale(R(0f, 0f, 1000f, 800f), small), 0f)
+        assertEquals(0.5f, EraseMath.inputScale(R(0f, 0f, 3072f, 2000f), small), 0f)
+    }
+
+    @Test
+    fun largeHolesAreScaledDown() {
+        val area = R(0f, 0f, 1200f, 1200f)
+        assertEquals(0.5f, EraseMath.inputScale(area, R(0f, 0f, 512f, 300f)), 0f)
+        assertEquals(1f, EraseMath.inputScale(area, R(0f, 0f, 256f, 256f)), 0f)
     }
 }

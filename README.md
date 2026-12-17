@@ -1,12 +1,92 @@
+<img src="graphics/icon.png" width="72" alt="">
+
 # Levinium Photo Editor
 
-A small, free and open-source photo and screenshot editor for Android. It is built to be the
-app you pick from the screenshot **Edit** button: crop away the status and navigation bars,
-mark something up, blur what should not be shared, and save or share the result.
+**A photo and screenshot editor for Android that never goes online: crop off the status bar,
+mark things up, hide personal details and faces, and erase what should not be there. The text
+reading, face finding and erasing all run on the phone.**
 
-No Google Play Services, no network permission, no ads, no analytics.
+[![download](https://img.shields.io/github/v/release/levinium/LeviniumPhotoEditor?label=download&sort=semver)](https://github.com/levinium/LeviniumPhotoEditor/releases/latest)
+[![downloads](https://img.shields.io/github/downloads/levinium/LeviniumPhotoEditor/total)](https://github.com/levinium/LeviniumPhotoEditor/releases)
+![platform](https://img.shields.io/badge/platform-Android%208.0%2B-3ddc84)
+![license](https://img.shields.io/badge/license-GPL--3.0-blue)
 
-## Features
+<img src="docs/screenshots/find-text.png" width="320" alt="Find text outlining the emails, phone numbers and card number in a screenshot">
+
+## Download
+
+Get the APK for your phone from the [latest release](https://github.com/levinium/LeviniumPhotoEditor/releases/latest):
+
+| File | For |
+|---|---|
+| `LeviniumPhotoEditor-<version>-arm64-v8a.apk` | Almost every phone from the last ten years. Pick this one if unsure. |
+| `LeviniumPhotoEditor-<version>-armeabi-v7a.apk` | Older 32-bit phones. |
+| `LeviniumPhotoEditor-<version>-x86_64.apk` | Emulators and Chromebooks with Intel or AMD processors. |
+| `LeviniumPhotoEditor-<version>-universal.apk` | Any of the above, at about one and a half times the size. |
+
+Your browser or file manager will warn you before installing an app from outside an app store,
+and Android will ask you to allow installs from that app once. That is expected for any APK
+installed by hand.
+
+The app has **no network permission**: Android does not let it send anything anywhere. It needs
+no Google Play Services either, so it runs on de-Googled phones such as GrapheneOS and
+LineageOS.
+
+### Updates
+
+The app cannot check for updates itself, because that would need the network. Two ways to get
+them:
+
+- **[Obtainium](https://github.com/ImranR98/Obtainium)**, a free app that watches GitHub
+  releases. Add `https://github.com/levinium/LeviniumPhotoEditor` and it tells you about new
+  versions and installs them.
+- **F-Droid**: a submission is planned. Until it is listed, use GitHub releases.
+
+Releases are signed with a personal key, and Android will not install an update signed with a
+different key over an existing install.
+
+## Made for screenshots
+
+Take a screenshot, tap **Edit** in its preview and pick Levinium Photo Editor. The crop works
+right at the edges of a full-screen screenshot, where other editors lose the bottom handle under
+the navigation bar. **Remove status bar** and **Remove nav bar** cut exactly this phone's bars in
+one tap.
+
+<img src="docs/screenshots/crop.png" width="320" alt="The crop frame after Remove status bar and Remove nav bar, with personal details covered">
+
+## Hide personal details before you share
+
+**Find text** reads the screenshot on the phone and outlines emails, phone numbers, card numbers,
+SSNs, IBANs and account numbers. **Hide found** covers them all with solid boxes; tap or drag
+over any other words to hide or copy those too. **Faces** finds the faces in a photo and blurs,
+pixelates or boxes them, leaving alone any you tap.
+
+Solid boxes are the default for text because blurred or pixelated text can sometimes be read
+back by software.
+
+## Erase things
+
+Paint over something and it is filled in from its surroundings, in about a second. Each erase is
+its own step, so undo brings the object back.
+
+<img src="docs/screenshots/erase-before.png" width="320" alt="A brush stroke over a red ball on grass, while erasing">
+<img src="docs/screenshots/erase-after.png" width="320" alt="The same photo with the ball gone">
+
+## Mark it up
+
+Pen, highlighter, boxes and ellipses, arrows, text and numbered steps, in eight colours. Every
+mark stays editable until you save: move it, resize it, recolour it, retype it.
+
+<img src="docs/screenshots/markup.png" width="320" alt="An arrow, a text label and a numbered step on a photo">
+
+## Adjust and filter
+
+Brightness, contrast, highlights, shadows, saturation, warmth, tint and vignette, plus nine
+filters shown as live thumbnails of your photo, each with a strength slider.
+
+<img src="docs/screenshots/filters.png" width="320" alt="Filter thumbnails under a photo with the Warm filter applied">
+
+## Everything it does
 
 - **Opens from anywhere.** Handles `ACTION_EDIT` and `ACTION_SEND` for `image/*`, so it shows
   up in the screenshot Edit picker and in share sheets. The launcher icon opens the system photo
@@ -93,7 +173,7 @@ No Google Play Services, no network permission, no ads, no analytics.
 Requirements: JDK 17 or newer and the Android SDK (API 36).
 
 ```sh
-./gradlew assembleDebug        # app/build/outputs/apk/debug/levinium-photo-editor-<code>-debug.apk
+./gradlew assembleDebug        # app/build/outputs/apk/debug/levinium-photo-editor-<version>-<abi>-debug.apk
 ./gradlew assembleProfile      # the release build (R8-shrunk), debug-signed, as .profile
 ./gradlew testDebugUnitTest    # unit tests
 ./gradlew detekt               # static analysis (config shared with Levinium Messages)
@@ -115,7 +195,11 @@ package id in `gradle.properties` (`APPLICATION_ID`). Debug builds install as
 `com.levinium.photoeditor.debug` next to a release build.
 
 Release builds are signed when a `keystore.properties` file (`keyAlias`, `keyPassword`,
-`storeFile`, `storePassword`) is present at the project root.
+`storeFile`, `storePassword`; see `keystore.properties_sample`) is present at the project root.
+`./gradlew releaseApks` builds one APK per processor type plus a universal one and copies them,
+named as on the releases page, to `<build dir>/dist`. Each APK's version code is the
+`LEVINIUM_VERSION_CODE` times 10 plus 0 (universal), 1 (armeabi-v7a), 2 (arm64-v8a) or
+3 (x86_64).
 
 ## How it is put together
 
@@ -182,7 +266,8 @@ Everything in *Features* above.
 ### Phase 1.x: polish
 
 - Nav bar preset for landscape screenshots with a side navigation bar.
-- Translations, a proper launcher icon and store listing (F-Droid).
+- Translations.
+- F-Droid listing (the store text and pictures are in `fastlane/`).
 
 ### Phase 2: on-device AI
 

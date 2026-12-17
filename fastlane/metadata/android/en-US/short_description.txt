@@ -1,0 +1,1 @@
+Offline photo and screenshot editor: crop, mark up, redact, erase

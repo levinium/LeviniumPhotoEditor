@@ -1,0 +1,9 @@
+The first release.
+
+- Crop made for screenshots: works at the edges, and removes the status and navigation bars in one tap.
+- Find text: covers emails, phone numbers, card numbers and more with one tap.
+- Faces: blurs, pixelates or boxes every face in a photo.
+- Erase: paint over something and it is filled in from its surroundings.
+- Markup, adjustments and filters, all editable until you save.
+
+Everything runs on the phone. No network permission, no Google Play Services.

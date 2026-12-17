@@ -1,0 +1,43 @@
+A photo and screenshot editor that never goes online. It has no network permission, needs no Google Play Services, and does its text reading, face finding and erasing on the phone.
+
+<b>Made for screenshots</b>
+<ul>
+<li>Pick it from the screenshot Edit button or any share sheet.</li>
+<li>A crop that works right at the edges of a full-screen screenshot.</li>
+<li>Remove status bar and Remove nav bar cut this phone's bars in one tap.</li>
+</ul>
+
+<b>Hide personal details</b>
+<ul>
+<li>Find text reads the image and outlines emails, phone numbers, card numbers, SSNs, IBANs and account numbers. Hide found covers them all.</li>
+<li>Tap or drag over any words to hide or copy them.</li>
+<li>Faces finds the faces in a photo and blurs, pixelates or boxes them.</li>
+<li>Blur, pixelate or box any rectangle by hand.</li>
+</ul>
+
+<b>Erase</b>
+<ul>
+<li>Paint over something and it is filled in from its surroundings, in about a second.</li>
+</ul>
+
+<b>Mark up</b>
+<ul>
+<li>Pen, highlighter, shapes, arrows, text and numbered steps, in eight colours.</li>
+<li>Every mark stays editable until you save.</li>
+</ul>
+
+<b>Adjust</b>
+<ul>
+<li>Brightness, contrast, highlights, shadows, saturation, warmth, tint and vignette.</li>
+<li>Nine filters with live thumbnails and a strength slider.</li>
+<li>Rotate, flip and straighten.</li>
+</ul>
+
+<b>Never lose an edit</b>
+<ul>
+<li>Unlimited undo and redo.</li>
+<li>If Android closes the app in the background, it comes back with every edit and the whole undo history.</li>
+<li>Saves a copy at full resolution by default; overwriting the original asks first.</li>
+</ul>
+
+Text recognition uses Tesseract, faces use the YuNet model and erasing uses the MI-GAN model, all open source and all running on the device.

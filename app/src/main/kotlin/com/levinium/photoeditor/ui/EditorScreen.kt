@@ -61,6 +61,7 @@ fun EditorScreen(vm: EditorViewModel, bars: SystemBarSizes, onExit: () -> Unit) 
     var confirmOverwrite by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var aboutOpen by remember { mutableStateOf(false) }
 
     val writeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         if (it.resultCode == Activity.RESULT_OK) vm.overwrite() else vm.message = "Overwrite cancelled"
@@ -126,7 +127,7 @@ fun EditorScreen(vm: EditorViewModel, bars: SystemBarSizes, onExit: () -> Unit) 
                     ) { Text("Save") }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "More save options")
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More options")
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
@@ -142,6 +143,13 @@ fun EditorScreen(vm: EditorViewModel, bars: SystemBarSizes, onExit: () -> Unit) 
                                 onClick = {
                                     menuOpen = false
                                     confirmOverwrite = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("About") },
+                                onClick = {
+                                    menuOpen = false
+                                    aboutOpen = true
                                 },
                             )
                         }
@@ -204,6 +212,7 @@ fun EditorScreen(vm: EditorViewModel, bars: SystemBarSizes, onExit: () -> Unit) 
     }
 
     vm.textDraft?.let { draft -> TextDialog(vm, draft.text) }
+    if (aboutOpen) AboutDialog(onDismiss = { aboutOpen = false })
 }
 
 @Composable

@@ -24,7 +24,7 @@ facts that a new session on any computer needs on top of it.
 - **Time renders on the `profile` build** (`assembleProfile`), never the debug build, which is
   about 100 times slower at pixel loops. Both log `LeviniumRender` lines. `profile` is the
   R8-shrunk release build signed with the debug key: run it before a release to catch
-  shrinking breaking JNI (Tesseract) or serialization.
+  shrinking breaking JNI (Tesseract, ONNX Runtime) or serialization.
 - **Auto-hide uses `RegionMode.BOX`**, never pixelate or blur: those can be partly reversed
   (Depix and similar). Pixelate averages each block; it must never go back to sampling.
 - **Tesseract comes from JitPack**, limited in `settings.gradle.kts` to its one group. Nothing
@@ -49,6 +49,20 @@ facts that a new session on any computer needs on top of it.
   classes by name and the AAR has no rules; without it the shrunk app aborts in
   `OrtSession.run`. The `profile` build type must stay declared after `release`: `initWith`
   copies only what release has set so far, and declared first it was never shrunk.
+- **Erase caps the hole at `MAX_HOLE` (256 px) in the model's input** (`model/EraseMath.kt`). A
+  Large stroke touching a horizon, 384 px across in the input, came back with an orange shape
+  invented in it, on the emulator and in Python ONNX Runtime alike; 320 and 256 were clean.
+- **APKs are split per ABI** (`splits.abi` in `app/build.gradle.kts`) plus a universal one. Version
+  code = `LEVINIUM_VERSION_CODE` x 10 + 0 universal, 1 armeabi-v7a, 2 arm64-v8a, 3 x86_64; never
+  change that scheme, codes must only grow. `-Pabi=<abi>` builds one (F-Droid's recipe uses it,
+  `docs/fdroid/`). `./gradlew releaseApks` copies release APKs, named for GitHub, to
+  `<build dir>/dist`. 32-bit x86 libraries are excluded from packaging.
+- **The About screen lists every bundled third-party part** (`ui/About.kt`, licence texts in
+  `assets/licenses` and `assets/models`). Add a dependency there when you add one to the build.
+- **Releases match Levinium Messages:** GitHub releases on `levinium/LeviniumPhotoEditor` only,
+  tag `v<version>`, notes in `docs/release-notes/<version>.md`, F-Droid text and pictures in
+  `fastlane/metadata/android/en-US` (changelog per version code), README screenshots in
+  `docs/screenshots`. Screenshots use synthetic images only (no real faces, no real data).
 - **Straighten turns the photo, not the frame.** `StraightenOp` acts on source pixels first
   (`Geometry.imageMatrix`) and zooms to cover; draw-op coordinates are straightened source
   pixels, so `EditorViewModel.straightenedOps` maps them (`DrawOp.mapped`) whenever the angle
@@ -71,9 +85,17 @@ This checkout lives in OneDrive on the main computer. OneDrive offloads and lock
 the user's home folder, and APKs land in `<build.root>/LeviniumPhotoEditor/app/outputs/apk/`.
 Check `local.properties` for the line; without it, APKs are in `app/build/outputs/apk/` as usual.
 
-## Testing on the phone
+## Testing
 
-Test device: Pixel 10 Pro XL on GrapheneOS, 1080 x 2404, 3-button navigation, over adb.
+Prefer the emulators: AVD `lpe36` (Android 16, plain image, no Google services, 1080 x 2400,
+status bar 63 px, nav bar 126 px) for screenshots and release checks, and `lpe26` (Android 8.0) for
+the oldest supported version. Install the `x86_64` APK on them. Start one with
+`emulator -avd lpe36 -no-snapshot-save -no-boot-anim -no-audio` (run it in the background) and
+wait for `getprop sys.boot_completed` to read 1. With both running, pass `-s emulator-5554` or
+`-s emulator-5556` to adb. The emulator erases in about 2 s and reads text in about 1 s.
+
+Real phone, when one is plugged in: Pixel 10 Pro XL on GrapheneOS, 1080 x 2404, 3-button
+navigation, over adb. Ask before using it.
 
 ```sh
 adb install -r <build dir>/outputs/apk/debug/levinium-photo-editor-*-debug.apk
