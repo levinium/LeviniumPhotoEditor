@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,8 +26,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.RotateLeft
 import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.BorderColor
@@ -37,7 +42,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.LooksOne
 import androidx.compose.material.icons.filled.PhotoFilter
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Shield
@@ -61,10 +68,13 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -80,6 +90,10 @@ import com.levinium.photoeditor.Tool
 import com.levinium.photoeditor.model.AdjustOp
 import com.levinium.photoeditor.model.AdjustParam
 import com.levinium.photoeditor.model.CropRatio
+import com.levinium.photoeditor.model.RectOp
+import com.levinium.photoeditor.model.ShapeKind
+import com.levinium.photoeditor.model.StepOp
+import kotlinx.coroutines.launch
 import com.levinium.photoeditor.model.DrawOp
 import com.levinium.photoeditor.model.Filter
 import com.levinium.photoeditor.model.GeometryOp
@@ -102,24 +116,25 @@ private val TOOLS = listOf(
     ToolDef(Tool.SELECT, "Select", Icons.Filled.TouchApp),
     ToolDef(Tool.PEN, "Pen", Icons.Filled.Draw),
     ToolDef(Tool.HIGHLIGHTER, "Highlight", Icons.Filled.BorderColor),
-    ToolDef(Tool.RECT, "Box", Icons.Filled.CropSquare),
+    ToolDef(Tool.RECT, "Shape", Icons.Filled.CropSquare),
     ToolDef(Tool.ARROW, "Arrow", Icons.Filled.ArrowOutward),
     ToolDef(Tool.TEXT, "Text", Icons.Filled.TextFields),
+    ToolDef(Tool.STEP, "Step", Icons.Filled.LooksOne),
     ToolDef(Tool.BLUR, "Blur", Icons.Filled.BlurOn),
 )
 
 private val PANEL_HEIGHT = 76.dp
+private const val PAGE_FRACTION = 0.8f
+private const val HINT_ALPHA = 0.85f
 
 /** One tool at a time; each target is 72 x 64 dp. */
 @Composable
 fun ToolBar(vm: EditorViewModel, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .navigationBarsPadding()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+    val bg = MaterialTheme.colorScheme.surfaceContainer
+    SwipeHintRow(
+        bg,
+        modifier.fillMaxWidth().background(bg).navigationBarsPadding(),
+        Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
         TOOLS.forEach { def ->
             val selected = vm.tool == def.tool
@@ -162,7 +177,8 @@ fun ToolOptions(vm: EditorViewModel, bars: SystemBarSizes, modifier: Modifier = 
             Tool.ROTATE -> OptionRow { RotateOptions(vm) }
             Tool.ADJUST -> AdjustOptions(colorPanel(vm))
             Tool.FILTERS -> FilterOptions(colorPanel(vm), vm.filterThumbs)
-            Tool.SELECT -> OptionRow { SelectOptions(vm) }
+            // A new selection starts its row at the left, where its own controls are.
+            Tool.SELECT -> key(vm.selectedId) { OptionRow { SelectOptions(vm) } }
             Tool.FIND_TEXT -> FindTextOptions(
                 FindTextUi(vm.scan, vm.piiKinds, vm.foundToHide.size, vm.pickedWords.size),
                 scanKey = vm.image ?: Unit,
@@ -173,7 +189,8 @@ fun ToolOptions(vm: EditorViewModel, bars: SystemBarSizes, modifier: Modifier = 
                 // Colours and width on separate rows, so neither scrolls out of sight on a phone.
                 OptionRow { ColorChips(vm.color) { vm.color = it } }
                 OptionRow {
-                    WidthChoice(vm.widthLevel, if (vm.tool == Tool.TEXT) "Size" else "Width") { vm.widthLevel = it }
+                    WidthChoice(vm.widthLevel, vm.sizeLabel) { vm.widthLevel = it }
+                    MarkupExtraChoices(markupExtras(vm))
                 }
             }
         }
@@ -182,14 +199,95 @@ fun ToolOptions(vm: EditorViewModel, bars: SystemBarSizes, modifier: Modifier = 
 
 @Composable
 private fun OptionRow(content: @Composable () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) { content() }
+    SwipeHintRow(
+        MaterialTheme.colorScheme.surfaceContainerLow,
+        Modifier.fillMaxWidth(),
+        Modifier.padding(horizontal = 12.dp),
+        Arrangement.spacedBy(8.dp),
+        content,
+    )
+}
+
+/**
+ * A row that scrolls sideways. An edge with more beyond it fades out under a chevron, which
+ * scrolls most of a screen that way when tapped; an edge with nothing beyond shows nothing.
+ */
+@Composable
+private fun SwipeHintRow(
+    background: Color,
+    modifier: Modifier = Modifier,
+    rowModifier: Modifier = Modifier,
+    arrangement: Arrangement.Horizontal = Arrangement.Start,
+    content: @Composable () -> Unit,
+) {
+    val state = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    fun page(sign: Float) {
+        scope.launch { state.animateScrollBy(sign * state.viewportSize * PAGE_FRACTION) }
+    }
+    Box(modifier) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(state).then(rowModifier),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = arrangement,
+        ) { content() }
+        Box(Modifier.matchParentSize()) {
+            if (state.canScrollBackward) {
+                EdgeHint(background, forward = false, { page(-1f) }, Modifier.align(Alignment.CenterStart))
+            }
+            if (state.canScrollForward) {
+                EdgeHint(background, forward = true, { page(1f) }, Modifier.align(Alignment.CenterEnd))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EdgeHint(background: Color, forward: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val fade = listOf(background.copy(alpha = 0f), background.copy(alpha = HINT_ALPHA), background)
+    Box(
+        modifier
+            .fillMaxHeight()
+            .width(40.dp)
+            .background(Brush.horizontalGradient(if (forward) fade else fade.asReversed()))
+            .clickable(onClick = onClick)
+            .testTag(if (forward) "more-right" else "more-left"),
+        contentAlignment = if (forward) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Icon(
+            if (forward) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            contentDescription = if (forward) "More to the right" else "More to the left",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ShapeChoice(shape: ShapeKind, filled: Boolean, onShape: (ShapeKind) -> Unit, onFill: (Boolean) -> Unit) {
+    ShapeKind.entries.forEach { k ->
+        FilterChip(
+            selected = shape == k,
+            onClick = { onShape(k) },
+            label = { Text(k.label) },
+            modifier = Modifier.height(44.dp),
+        )
+    }
+    FilterChip(
+        selected = filled,
+        onClick = { onFill(!filled) },
+        label = { Text("Filled") },
+        modifier = Modifier.height(44.dp),
+    )
+}
+
+@Composable
+private fun BackgroundChip(on: Boolean, onChange: (Boolean) -> Unit) {
+    FilterChip(
+        selected = on,
+        onClick = { onChange(!on) },
+        label = { Text("Background") },
+        modifier = Modifier.height(44.dp),
+    )
 }
 
 /** What the Find text panel shows. */
@@ -365,9 +463,29 @@ private fun SelectOptions(vm: EditorViewModel) {
                     onClick = { vm.textDraft = com.levinium.photoeditor.TextDraft(op.at, op.lin, op.text, op.id) },
                     modifier = Modifier.height(52.dp),
                 ) { Text("Edit text") }
+                BackgroundChip(op.background) { vm.replace(op.copy(background = it)) }
             }
+            if (op is StepOp) StepNumber(op) { vm.replace(op.copy(number = it)) }
             ColorChips(colorOf(op)) { vm.replace(op.recolored(it)) }
+            if (op is RectOp) {
+                ShapeChoice(
+                    op.shape, op.filled,
+                    { vm.replace(op.copy(shape = it)) },
+                    { vm.replace(op.copy(filled = it)) },
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun StepNumber(op: StepOp, onChange: (Int) -> Unit) {
+    FilledTonalIconButton(onClick = { onChange(op.number - 1) }, enabled = op.number > 1) {
+        Icon(Icons.Filled.Remove, contentDescription = "Lower number")
+    }
+    Text("${op.number}", style = MaterialTheme.typography.titleMedium)
+    FilledTonalIconButton(onClick = { onChange(op.number + 1) }) {
+        Icon(Icons.Filled.Add, contentDescription = "Higher number")
     }
 }
 
@@ -376,6 +494,7 @@ private fun colorOf(op: DrawOp): Int = when (op) {
     is com.levinium.photoeditor.model.RectOp -> op.color
     is com.levinium.photoeditor.model.ArrowOp -> op.color
     is TextOp -> op.color
+    is StepOp -> op.color
     is RegionOp -> 0
 }
 
@@ -450,6 +569,41 @@ private class ColorPanel(
     val onCommit: () -> Unit,
     val onCompare: (Boolean) -> Unit,
 )
+
+/** The extra choices the shape, text and step tools show after their size. */
+private class MarkupExtras(
+    val tool: Tool,
+    val shape: ShapeKind,
+    val filled: Boolean,
+    val textBackground: Boolean,
+    val nextStep: Int,
+    val set: MarkupSetters,
+)
+
+private class MarkupSetters(
+    val shape: (ShapeKind) -> Unit,
+    val filled: (Boolean) -> Unit,
+    val textBackground: (Boolean) -> Unit,
+)
+
+private fun markupExtras(vm: EditorViewModel) = MarkupExtras(
+    vm.tool, vm.shapeKind, vm.shapeFilled, vm.textBackground, vm.nextStep,
+    MarkupSetters(
+        shape = { vm.shapeKind = it },
+        filled = { vm.shapeFilled = it },
+        textBackground = { vm.textBackground = it },
+    ),
+)
+
+@Composable
+private fun MarkupExtraChoices(p: MarkupExtras) {
+    when (p.tool) {
+        Tool.RECT -> ShapeChoice(p.shape, p.filled, p.set.shape, p.set.filled)
+        Tool.TEXT -> BackgroundChip(p.textBackground, p.set.textBackground)
+        Tool.STEP -> Text("Tap to place ${p.nextStep}", style = MaterialTheme.typography.bodyMedium)
+        else -> Unit
+    }
+}
 
 private fun colorPanel(vm: EditorViewModel) = ColorPanel(
     op = vm.adjustOp,

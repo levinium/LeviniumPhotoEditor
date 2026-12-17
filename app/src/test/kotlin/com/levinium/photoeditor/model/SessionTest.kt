@@ -55,6 +55,27 @@ class SessionTest {
     }
 
     @Test
+    fun markupExtrasRoundTrip() {
+        val ops = listOf(
+            RectOp(10, R(1f, 2f, 30f, 40f), -1, 3f, ShapeKind.ELLIPSE, filled = true),
+            TextOp(11, P(5f, 5f), "Note", -1, 20f, background = true),
+            StepOp(12, P(50f, 60f), 3, -65_536, 22f, listOf(0f, 1f, -1f, 0f)),
+        )
+        val json = Session.of("u", 13, "STEP", History(ops), emptyList()).encode()
+        assertTrue(json, json.contains("\"type\":\"step\""))
+        assertEquals(ops, Session.decode(json)!!.history.current)
+    }
+
+    @Test
+    fun sessionsFromBeforeMarkupExtrasStillLoad() {
+        val old = Session.of("u", 3, null, History(listOf(rect, text)), emptyList()).encode()
+            .replace(",\"shape\":\"RECT\",\"filled\":false", "")
+            .replace(",\"background\":false", "")
+        assertTrue(old, !old.contains("shape") && !old.contains("background"))
+        assertEquals(listOf(rect, text), Session.decode(old)!!.history.current)
+    }
+
+    @Test
     fun unreadableSessionsAreIgnored() {
         assertNull(Session.decode("not json"))
         assertNull(Session.decode(""))

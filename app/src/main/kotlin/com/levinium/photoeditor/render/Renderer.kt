@@ -17,6 +17,8 @@ import com.levinium.photoeditor.model.Geometry
 import com.levinium.photoeditor.model.Op
 import com.levinium.photoeditor.model.R
 import com.levinium.photoeditor.model.RectOp
+import com.levinium.photoeditor.model.ShapeKind
+import com.levinium.photoeditor.model.StepOp
 import com.levinium.photoeditor.model.RegionMode
 import com.levinium.photoeditor.model.RegionOp
 import com.levinium.photoeditor.model.StrokeKind
@@ -44,6 +46,12 @@ private const val BLUR_RADIUS = 3
 private const val BLUR_PASSES = 3
 private const val TEXT_SHADOW_RADIUS = 0.08f
 private const val LINE_SPACING = 1.2f
+private const val TEXT_PAD = 0.3f
+private const val CORNER_FRACTION = 0.18f
+private const val STEP_RING = 0.1f
+private const val STEP_DIGIT_ONE = 1.1f
+private const val STEP_DIGIT_TWO = 0.85f
+private const val CONTRAST_SPLIT = 0.6f
 
 /** Renders the edit model. Every call is pure: the source bitmap is never modified. */
 object Renderer {
@@ -121,7 +129,8 @@ object Renderer {
     fun drawOp(canvas: Canvas, op: DrawOp) {
         when (op) {
             is StrokeOp -> drawStroke(canvas, op)
-            is RectOp -> canvas.drawRect(op.rect.l, op.rect.t, op.rect.r, op.rect.b, strokePaint(op.color, op.width))
+            is RectOp -> drawShape(canvas, op)
+            is StepOp -> drawStep(canvas, op)
             is ArrowOp -> drawArrow(canvas, op)
             is TextOp -> drawText(canvas, op)
             is RegionOp -> Unit
@@ -161,6 +170,47 @@ object Renderer {
         canvas.drawPath(path, paint)
     }
 
+    private fun drawShape(canvas: Canvas, op: RectOp) {
+        val paint = strokePaint(op.color, op.width)
+        if (op.filled) paint.style = Paint.Style.FILL
+        val r = op.rect
+        when (op.shape) {
+            ShapeKind.RECT -> canvas.drawRect(r.l, r.t, r.r, r.b, paint)
+            ShapeKind.ROUNDED -> {
+                val corner = min(r.width, r.height) * CORNER_FRACTION
+                canvas.drawRoundRect(r.l, r.t, r.r, r.b, corner, corner, paint)
+            }
+            ShapeKind.ELLIPSE -> canvas.drawOval(r.l, r.t, r.r, r.b, paint)
+        }
+    }
+
+    private fun drawStep(canvas: Canvas, op: StepOp) {
+        val ink = contrast(op.color)
+        canvas.save()
+        canvas.translate(op.at.x, op.at.y)
+        canvas.concat(linearMatrix(op.lin))
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = op.color }
+        canvas.drawCircle(0f, 0f, op.radius, fill)
+        val ring = strokePaint(ink, op.radius * STEP_RING)
+        canvas.drawCircle(0f, 0f, op.radius - ring.strokeWidth / 2, ring)
+        val label = op.number.toString()
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ink
+            isFakeBoldText = true
+            textAlign = Paint.Align.CENTER
+            textSize = op.radius * if (label.length < 2) STEP_DIGIT_ONE else STEP_DIGIT_TWO
+        }
+        canvas.drawText(label, 0f, -(text.ascent() + text.descent()) / 2, text)
+        canvas.restore()
+    }
+
+    private fun linearMatrix(lin: List<Float>) = Matrix().apply {
+        setValues(floatArrayOf(lin[0], lin[1], 0f, lin[2], lin[3], 0f, 0f, 0f, 1f))
+    }
+
+    /** Black or white, whichever reads better on [c]. */
+    fun contrast(c: Int) = if (luminance(c) > CONTRAST_SPLIT) Color.BLACK else Color.WHITE
+
     private fun drawArrow(canvas: Canvas, op: ArrowOp) {
         val paint = strokePaint(op.color, op.width)
         val angle = atan2((op.to.y - op.from.y).toDouble(), (op.to.x - op.from.x).toDouble())
@@ -187,19 +237,24 @@ object Renderer {
     }
 
     fun textPaint(op: TextOp) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = op.color
         textSize = op.size
         isFakeBoldText = true
-        val shadow = if (luminance(op.color) > 0.5f) Color.argb(200, 0, 0, 0) else Color.argb(200, 255, 255, 255)
-        setShadowLayer(op.size * TEXT_SHADOW_RADIUS, 0f, 0f, shadow)
+        if (op.background) {
+            color = contrast(op.color)
+        } else {
+            color = op.color
+            val shadow = if (luminance(op.color) > 0.5f) Color.argb(200, 0, 0, 0) else Color.argb(200, 255, 255, 255)
+            setShadowLayer(op.size * TEXT_SHADOW_RADIUS, 0f, 0f, shadow)
+        }
     }
 
-    /** Text-space size of a text op (width, height), used for hit testing. */
-    fun textSize(op: TextOp): Pair<Float, Float> {
+    /** The text-space box a text op covers, background included: for drawing and hit testing. */
+    fun textBox(op: TextOp): R {
         val paint = textPaint(op)
         val lines = op.text.split('\n')
         val w = lines.maxOf { paint.measureText(it) }
-        return w to op.size * LINE_SPACING * lines.size
+        val box = R(0f, 0f, w, op.size * LINE_SPACING * lines.size)
+        return if (op.background) box.inflate(op.size * TEXT_PAD) else box
     }
 
     fun textMatrix(op: TextOp): Matrix = Matrix().apply {
@@ -210,6 +265,12 @@ object Renderer {
         val paint = textPaint(op)
         canvas.save()
         canvas.concat(textMatrix(op))
+        if (op.background) {
+            val box = textBox(op)
+            val corner = op.size * TEXT_PAD
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = op.color }
+            canvas.drawRoundRect(box.l, box.t, box.r, box.b, corner, corner, fill)
+        }
         var y = -paint.ascent()
         for (line in op.text.split('\n')) {
             canvas.drawText(line, 0f, y, paint)

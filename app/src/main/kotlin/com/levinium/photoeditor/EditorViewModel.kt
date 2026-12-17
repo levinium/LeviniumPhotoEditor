@@ -47,6 +47,8 @@ import com.levinium.photoeditor.model.PiiHit
 import com.levinium.photoeditor.model.PiiKind
 import com.levinium.photoeditor.model.R
 import com.levinium.photoeditor.model.RegionMode
+import com.levinium.photoeditor.model.ShapeKind
+import com.levinium.photoeditor.model.StepOp
 import com.levinium.photoeditor.model.RegionOp
 import com.levinium.photoeditor.model.RotateOp
 import com.levinium.photoeditor.model.Session
@@ -69,7 +71,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-enum class Tool { CROP, FIND_TEXT, ROTATE, ADJUST, FILTERS, SELECT, PEN, HIGHLIGHTER, RECT, ARROW, TEXT, BLUR }
+enum class Tool { CROP, FIND_TEXT, ROTATE, ADJUST, FILTERS, SELECT, PEN, HIGHLIGHTER, RECT, ARROW, TEXT, STEP, BLUR }
 
 /** Progress of reading the text in the image for the Find text tool. */
 sealed interface ScanState {
@@ -119,6 +121,7 @@ val PALETTE = listOf(
 
 private val STROKE_FRACTIONS = floatArrayOf(0.004f, 0.008f, 0.014f)
 private val TEXT_FRACTIONS = floatArrayOf(0.035f, 0.055f, 0.085f)
+private const val STEP_RADIUS_FACTOR = 0.75f
 
 class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewModel(app) {
 
@@ -173,6 +176,9 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
     var color by mutableStateOf(PALETTE[0])
     var widthLevel by mutableStateOf(1)
     var regionMode by mutableStateOf(RegionMode.PIXELATE)
+    var shapeKind by mutableStateOf(ShapeKind.RECT)
+    var shapeFilled by mutableStateOf(false)
+    var textBackground by mutableStateOf(false)
     var selectedId by mutableStateOf<Long?>(null)
     var textDraft by mutableStateOf<TextDraft?>(null)
 
@@ -502,6 +508,13 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
     private val shortSide get() = image?.let { min(it.bitmap.width, it.bitmap.height) } ?: 1000
     val strokeWidth get() = max(2f, shortSide * STROKE_FRACTIONS[widthLevel])
     val textSize get() = max(12f, shortSide * TEXT_FRACTIONS[widthLevel])
+    val stepRadius get() = textSize * STEP_RADIUS_FACTOR
+
+    /** What the width setting is called for the current tool. */
+    val sizeLabel get() = if (tool == Tool.TEXT || tool == Tool.STEP) "Size" else "Width"
+
+    /** The number the next step marker gets: one more than the highest so far. */
+    val nextStep get() = (ops.filterIsInstance<StepOp>().maxOfOrNull { it.number } ?: 0) + 1
 
     // ---- edits ----
 

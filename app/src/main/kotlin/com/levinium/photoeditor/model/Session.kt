@@ -77,5 +77,6 @@ internal object OpNames {
     const val ARROW = "arrow"
     const val TEXT = "text"
     const val REGION = "region"
+    const val STEP = "step"
     const val ADJUST = "adjust"
 }

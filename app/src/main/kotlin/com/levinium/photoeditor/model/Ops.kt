@@ -29,6 +29,9 @@ data class R(val l: Float, val t: Float, val r: Float, val b: Float) {
 }
 
 enum class StrokeKind { PEN, HIGHLIGHTER }
+
+/** The outline of a shape op. The names are stored in saved sessions: add, never rename. */
+enum class ShapeKind(val label: String) { RECT("Box"), ROUNDED("Rounded"), ELLIPSE("Ellipse") }
 /**
  * How a redaction area hides what is under it. [BOX] is the only one that cannot be partly
  * undone by software that guesses text from pixelated or blurred screenshots.
@@ -84,7 +87,14 @@ data class StrokeOp(
 
 @Serializable
 @SerialName(OpNames.RECT)
-data class RectOp(override val id: Long, val rect: R, val color: Int, val width: Float) : DrawOp {
+data class RectOp(
+    override val id: Long,
+    val rect: R,
+    val color: Int,
+    val width: Float,
+    val shape: ShapeKind = ShapeKind.RECT,
+    val filled: Boolean = false,
+) : DrawOp {
     override fun moved(d: P) = copy(rect = rect.offset(d))
     override fun recolored(color: Int) = copy(color = color)
 }
@@ -109,6 +119,26 @@ data class TextOp(
     val text: String,
     val color: Int,
     val size: Float,
+    val lin: List<Float> = listOf(1f, 0f, 0f, 1f),
+    /** Draws a filled box of [color] behind the text, and the text in black or white on it. */
+    val background: Boolean = false,
+) : DrawOp {
+    override fun moved(d: P) = copy(at = at + d)
+    override fun recolored(color: Int) = copy(color = color)
+}
+
+/**
+ * A numbered step marker: a filled circle of [radius] centred on [at] with [number] in it.
+ * [lin] is as in [TextOp], so the number reads upright on the view it was placed on.
+ */
+@Serializable
+@SerialName(OpNames.STEP)
+data class StepOp(
+    override val id: Long,
+    val at: P,
+    val number: Int,
+    val color: Int,
+    val radius: Float,
     val lin: List<Float> = listOf(1f, 0f, 0f, 1f),
 ) : DrawOp {
     override fun moved(d: P) = copy(at = at + d)

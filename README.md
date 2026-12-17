@@ -26,7 +26,9 @@ No Google Play Services, no network permission, no ads, no analytics.
   device's window insets and scaled to the screenshot's resolution.
 - **Rotate and flip** (left, right, horizontal, vertical). The crop and every annotation turn
   with the image.
-- **Annotations:** pen, highlighter, box, arrow and text, in eight colours and three widths.
+- **Annotations:** pen, highlighter, shapes (box, rounded box, ellipse; outlined or filled),
+  arrow, text (optionally on a filled background) and numbered step markers, in eight colours
+  and three widths.
 - **Redaction:** cover a rectangle with a solid box, or blur or pixelate it. Only the box is
   safe for text: software exists that partly recovers pixelated or blurred text from screenshots.
 - **Find text** (on-device text recognition): reads the text in the image without any network,
@@ -52,6 +54,8 @@ No Google Play Services, no network permission, no ads, no analytics.
 1. Take a screenshot and tap **Edit** in the screenshot preview.
 2. Pick **Levinium Photo Editor** (choose *Always* to skip the picker next time).
 3. Pick a tool from the bottom bar. Only one tool is active at a time:
+   - Rows that are wider than the screen show a fade and an arrow at each edge with more to
+     see. Swipe the row, or tap the arrow.
    - **Crop:** drag any edge or corner, or drag inside the frame to move it. Use the presets to
      drop the status or navigation bar. **Reset** removes the crop. The shape chips (Free,
      Original, Square, 4:3, 3:2, 16:9) fit the largest frame of that shape and keep it while
@@ -62,8 +66,11 @@ No Google Play Services, no network permission, no ads, no analytics.
    - **Select:** tap any annotation or blurred area to move it. Drag the corner dots to resize a
      box or blur, or the end dots to re-aim an arrow. Change its colour, edit its text, or
      delete it.
-   - **Pen, Highlight, Box, Arrow:** drag on the image.
-   - **Text:** tap where the text should start. Tap an existing text to edit it.
+   - **Pen, Highlight, Shape, Arrow:** drag on the image. Shape offers Box, Rounded and
+     Ellipse, and Filled.
+   - **Text:** tap where the text should start. Tap an existing text to edit it. Turn on
+     **Background** for a filled label.
+   - **Step:** each tap places the next number. Select a marker to change its number.
    - **Find text:** the text is read when you open the tool (about half a second for a
      screenshot). Found personal data is outlined in red; the chips choose which kinds
      **Hide found** covers. Tap or drag over words to pick them for **Hide picked** or **Copy**.
@@ -151,7 +158,6 @@ Everything in *Features* above.
 
 - Straighten (turn by a small angle while cropping).
 - Nav bar preset for landscape screenshots with a side navigation bar.
-- Filled and rounded boxes, ellipses, numbered step markers, text background.
 - Translations, a proper launcher icon and store listing (F-Droid).
 
 ### Phase 2: on-device AI

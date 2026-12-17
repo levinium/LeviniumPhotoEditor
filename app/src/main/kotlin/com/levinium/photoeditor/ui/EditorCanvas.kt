@@ -56,6 +56,7 @@ import com.levinium.photoeditor.model.OcrWord
 import com.levinium.photoeditor.model.P
 import com.levinium.photoeditor.model.R
 import com.levinium.photoeditor.model.RectOp
+import com.levinium.photoeditor.model.StepOp
 import com.levinium.photoeditor.model.RegionOp
 import com.levinium.photoeditor.model.StrokeKind
 import com.levinium.photoeditor.model.StrokeOp
@@ -144,6 +145,7 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                     Tool.PEN, Tool.HIGHLIGHTER, Tool.RECT, Tool.ARROW, Tool.BLUR ->
                         drawGesture(ctx, vm, currentRendered, map, down) { draft = it }
                     Tool.TEXT -> textGesture(ctx, vm, currentRendered, map, down, slopPx)
+                    Tool.STEP -> stepGesture(ctx, vm, currentRendered, map, down)
                     Tool.SELECT -> selectGesture(ctx, vm, currentRendered, map, down, slopPx)
                     Tool.FIND_TEXT -> pickWordsGesture(ctx, vm, currentRendered, map, down, slopPx)
                     Tool.ROTATE, Tool.ADJUST, Tool.FILTERS -> Unit
@@ -307,7 +309,7 @@ private suspend fun AwaitPointerEventScope.drawGesture(
             0, if (tool == Tool.PEN) StrokeKind.PEN else StrokeKind.HIGHLIGHTER, points.toList(), vm.color,
             if (tool == Tool.HIGHLIGHTER) vm.strokeWidth * 3 else vm.strokeWidth,
         )
-        Tool.RECT -> RectOp(0, R.of(start, end), vm.color, vm.strokeWidth)
+        Tool.RECT -> RectOp(0, R.of(start, end), vm.color, vm.strokeWidth, vm.shapeKind, vm.shapeFilled)
         Tool.ARROW -> ArrowOp(0, start, end, vm.color, vm.strokeWidth)
         else -> RegionOp(0, R.of(start, end), vm.regionMode)
     }
@@ -362,6 +364,24 @@ private suspend fun AwaitPointerEventScope.textGesture(
     } else {
         vm.textDraft = TextDraft(p, g.inverseLinear())
     }
+}
+
+/** Step tool: a tap places the next numbered marker there, inside the image. */
+private suspend fun AwaitPointerEventScope.stepGesture(
+    ctx: GestureCtx,
+    vm: EditorViewModel,
+    rendered: Rendered,
+    map: ViewMap,
+    down: PointerInputChange,
+) {
+    down.consume()
+    val up = track(ctx, down) {} ?: return
+    if (hypot(up.x - down.position.x, up.y - down.position.y) > TAP_MOVE_PX) return
+    val g = rendered.geometry
+    val b = map.content
+    val o = map.toOriented(up)
+    val p = g.toSource(P(o.x.coerceIn(b.l, b.r), o.y.coerceIn(b.t, b.b)))
+    vm.add(StepOp(vm.newId(), p, vm.nextStep, vm.color, vm.stepRadius, g.inverseLinear()))
 }
 
 /**
@@ -523,9 +543,9 @@ fun hitTest(ops: List<Op>, p: P, tol: Float): Op? = ops.asReversed().firstOrNull
             Renderer.textMatrix(op).invert(inv)
             val pts = floatArrayOf(p.x, p.y)
             inv.mapPoints(pts)
-            val (w, h) = Renderer.textSize(op)
-            distToRect(P(pts[0], pts[1]), R(0f, 0f, w, h)) <= tol
+            distToRect(P(pts[0], pts[1]), Renderer.textBox(op)) <= tol
         }
+        is StepOp -> hypot(p.x - op.at.x, p.y - op.at.y) <= op.radius + tol
         else -> false
     }
 }
@@ -541,11 +561,12 @@ fun opBounds(op: Op): R? = when (op) {
     is ArrowOp -> R.of(op.from, op.to).inflate(op.width * 2)
     is RegionOp -> op.rect
     is TextOp -> {
-        val (w, h) = Renderer.textSize(op)
-        val rf = RectF(0f, 0f, w, h)
+        val box = Renderer.textBox(op)
+        val rf = RectF(box.l, box.t, box.r, box.b)
         Renderer.textMatrix(op).mapRect(rf)
         R(rf.left, rf.top, rf.right, rf.bottom)
     }
+    is StepOp -> R(op.at.x, op.at.y, op.at.x, op.at.y).inflate(op.radius)
     else -> null
 }
 

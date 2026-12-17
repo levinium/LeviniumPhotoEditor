@@ -228,7 +228,9 @@ private fun TextDialog(vm: EditorViewModel, initial: String) {
                 when {
                     editing != null && text.isBlank() -> vm.delete(editing.id)
                     editing != null -> vm.replace(editing.copy(text = text))
-                    text.isNotBlank() -> vm.add(TextOp(vm.newId(), draft.at, text, vm.color, vm.textSize, draft.lin))
+                    text.isNotBlank() -> vm.add(
+                        TextOp(vm.newId(), draft.at, text, vm.color, vm.textSize, draft.lin, vm.textBackground),
+                    )
                 }
             }) { Text("Done") }
         },
