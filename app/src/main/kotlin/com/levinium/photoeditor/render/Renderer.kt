@@ -1,0 +1,254 @@
+package com.levinium.photoeditor.render
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
+import com.levinium.photoeditor.model.ArrowOp
+import com.levinium.photoeditor.model.DrawOp
+import com.levinium.photoeditor.model.Geometry
+import com.levinium.photoeditor.model.Op
+import com.levinium.photoeditor.model.R
+import com.levinium.photoeditor.model.RectOp
+import com.levinium.photoeditor.model.RegionMode
+import com.levinium.photoeditor.model.RegionOp
+import com.levinium.photoeditor.model.StrokeKind
+import com.levinium.photoeditor.model.StrokeOp
+import com.levinium.photoeditor.model.TextOp
+import kotlin.math.atan2
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+private const val HIGHLIGHTER_ALPHA = 0x66
+private const val ARROW_HEAD_ANGLE = 0.5
+private const val ARROW_HEAD_FACTOR = 4.5f
+private const val ARROW_HEAD_MIN = 18f
+private const val PIXELATE_BLOCKS = 60
+private const val BLUR_DOWNSCALE = 8
+private const val BLUR_RADIUS = 3
+private const val BLUR_PASSES = 3
+private const val TEXT_SHADOW_RADIUS = 0.08f
+private const val LINE_SPACING = 1.2f
+
+/** Renders the edit model. Every call is pure: the source bitmap is never modified. */
+object Renderer {
+
+    /**
+     * The full oriented image with every draw op applied, crop not applied. The editor shows
+     * this and frames the crop on top; export crops it with [export].
+     */
+    fun renderOriented(source: Bitmap, ops: List<Op>, geometry: Geometry): Bitmap {
+        val out = createBitmap(geometry.width, geometry.height)
+        val canvas = Canvas(out)
+        val filter = Paint(Paint.FILTER_BITMAP_FLAG)
+        canvas.save()
+        canvas.concat(geometry.matrix)
+        canvas.drawBitmap(source, 0f, 0f, filter)
+        canvas.restore()
+        val shortSide = min(source.width, source.height)
+        for (op in ops) {
+            when (op) {
+                is RegionOp -> applyRegion(out, canvas, geometry.toOriented(op.rect), op.mode, shortSide)
+                is DrawOp -> {
+                    canvas.save()
+                    canvas.concat(geometry.matrix)
+                    drawOp(canvas, op)
+                    canvas.restore()
+                }
+                else -> Unit
+            }
+        }
+        return out
+    }
+
+    fun export(source: Bitmap, ops: List<Op>): Bitmap {
+        val geometry = Geometry(source.width, source.height, ops)
+        val full = renderOriented(source, ops, geometry)
+        val c = geometry.orientedCrop(ops)
+        val l = c.l.roundToInt().coerceIn(0, full.width - 1)
+        val t = c.t.roundToInt().coerceIn(0, full.height - 1)
+        val w = (c.r.roundToInt() - l).coerceIn(1, full.width - l)
+        val h = (c.b.roundToInt() - t).coerceIn(1, full.height - t)
+        if (l == 0 && t == 0 && w == full.width && h == full.height) return full
+        return Bitmap.createBitmap(full, l, t, w, h)
+    }
+
+    /** Draws an annotation op in source coordinates. Region ops are drawn by [applyRegion]. */
+    fun drawOp(canvas: Canvas, op: DrawOp) {
+        when (op) {
+            is StrokeOp -> drawStroke(canvas, op)
+            is RectOp -> canvas.drawRect(op.rect.l, op.rect.t, op.rect.r, op.rect.b, strokePaint(op.color, op.width))
+            is ArrowOp -> drawArrow(canvas, op)
+            is TextOp -> drawText(canvas, op)
+            is RegionOp -> Unit
+        }
+    }
+
+    fun strokePaint(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        style = Paint.Style.STROKE
+        strokeWidth = width
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    private fun drawStroke(canvas: Canvas, op: StrokeOp) {
+        val paint = strokePaint(op.color, op.width)
+        if (op.kind == StrokeKind.HIGHLIGHTER) {
+            paint.alpha = HIGHLIGHTER_ALPHA
+            paint.strokeCap = Paint.Cap.SQUARE
+        }
+        val pts = op.points
+        if (pts.isEmpty()) return
+        if (pts.size == 1) {
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(pts[0].x, pts[0].y, op.width / 2, paint)
+            return
+        }
+        val path = Path()
+        path.moveTo(pts[0].x, pts[0].y)
+        for (i in 1 until pts.size) {
+            // Quadratic through midpoints smooths the finger's polyline.
+            val prev = pts[i - 1]
+            val cur = pts[i]
+            path.quadTo(prev.x, prev.y, (prev.x + cur.x) / 2, (prev.y + cur.y) / 2)
+        }
+        path.lineTo(pts.last().x, pts.last().y)
+        canvas.drawPath(path, paint)
+    }
+
+    private fun drawArrow(canvas: Canvas, op: ArrowOp) {
+        val paint = strokePaint(op.color, op.width)
+        val angle = atan2((op.to.y - op.from.y).toDouble(), (op.to.x - op.from.x).toDouble())
+        val head = max(ARROW_HEAD_MIN, op.width * ARROW_HEAD_FACTOR)
+        val back = head * cos(ARROW_HEAD_ANGLE).toFloat()
+        // Stop the shaft inside the head so its round cap does not poke through the tip.
+        val shaftEndX = op.to.x - (back * cos(angle)).toFloat()
+        val shaftEndY = op.to.y - (back * sin(angle)).toFloat()
+        canvas.drawLine(op.from.x, op.from.y, shaftEndX, shaftEndY, paint)
+        val path = Path().apply {
+            moveTo(op.to.x, op.to.y)
+            lineTo(
+                op.to.x - (head * cos(angle - ARROW_HEAD_ANGLE)).toFloat(),
+                op.to.y - (head * sin(angle - ARROW_HEAD_ANGLE)).toFloat(),
+            )
+            lineTo(
+                op.to.x - (head * cos(angle + ARROW_HEAD_ANGLE)).toFloat(),
+                op.to.y - (head * sin(angle + ARROW_HEAD_ANGLE)).toFloat(),
+            )
+            close()
+        }
+        paint.style = Paint.Style.FILL_AND_STROKE
+        canvas.drawPath(path, paint)
+    }
+
+    fun textPaint(op: TextOp) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = op.color
+        textSize = op.size
+        isFakeBoldText = true
+        val shadow = if (luminance(op.color) > 0.5f) Color.argb(200, 0, 0, 0) else Color.argb(200, 255, 255, 255)
+        setShadowLayer(op.size * TEXT_SHADOW_RADIUS, 0f, 0f, shadow)
+    }
+
+    /** Text-space size of a text op (width, height), used for hit testing. */
+    fun textSize(op: TextOp): Pair<Float, Float> {
+        val paint = textPaint(op)
+        val lines = op.text.split('\n')
+        val w = lines.maxOf { paint.measureText(it) }
+        return w to op.size * LINE_SPACING * lines.size
+    }
+
+    fun textMatrix(op: TextOp): Matrix = Matrix().apply {
+        setValues(floatArrayOf(op.lin[0], op.lin[1], op.at.x, op.lin[2], op.lin[3], op.at.y, 0f, 0f, 1f))
+    }
+
+    private fun drawText(canvas: Canvas, op: TextOp) {
+        val paint = textPaint(op)
+        canvas.save()
+        canvas.concat(textMatrix(op))
+        var y = -paint.ascent()
+        for (line in op.text.split('\n')) {
+            canvas.drawText(line, 0f, y, paint)
+            y += op.size * LINE_SPACING
+        }
+        canvas.restore()
+    }
+
+    private fun luminance(c: Int) =
+        (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) / 255f
+
+    /** Blurs or pixelates [rectO] (oriented pixels) of [out] in place. */
+    private fun applyRegion(out: Bitmap, canvas: Canvas, rectO: R, mode: RegionMode, shortSide: Int) {
+        val l = rectO.l.roundToInt().coerceIn(0, out.width)
+        val t = rectO.t.roundToInt().coerceIn(0, out.height)
+        val r = rectO.r.roundToInt().coerceIn(0, out.width)
+        val b = rectO.b.roundToInt().coerceIn(0, out.height)
+        val w = r - l
+        val h = b - t
+        if (w < 2 || h < 2) return
+        val patch = Bitmap.createBitmap(out, l, t, w, h)
+        val processed = when (mode) {
+            RegionMode.PIXELATE -> {
+                val block = max(4, shortSide / PIXELATE_BLOCKS)
+                val cols = max(1, ceil(w / block.toFloat()).toInt())
+                val rows = max(1, ceil(h / block.toFloat()).toInt())
+                val small = patch.scale(cols, rows, false)
+                small.scale(w, h, false)
+            }
+            RegionMode.BLUR -> {
+                val small = patch.scale(max(1, w / BLUR_DOWNSCALE), max(1, h / BLUR_DOWNSCALE), true)
+                boxBlur(small)
+                small.scale(w, h, true)
+            }
+        }
+        canvas.drawBitmap(processed, null, Rect(l, t, r, b), null)
+    }
+
+    /** In-place separable box blur, several passes, which approximates a Gaussian. */
+    private fun boxBlur(bmp: Bitmap) {
+        val w = bmp.width
+        val h = bmp.height
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        val tmp = IntArray(px.size)
+        repeat(BLUR_PASSES) {
+            blurPass(px, tmp, w, h, horizontal = true)
+            blurPass(tmp, px, w, h, horizontal = false)
+        }
+        bmp.setPixels(px, 0, w, 0, 0, w, h)
+    }
+
+    private fun blurPass(src: IntArray, dst: IntArray, w: Int, h: Int, horizontal: Boolean) {
+        val lines = if (horizontal) h else w
+        val len = if (horizontal) w else h
+        for (line in 0 until lines) {
+            for (i in 0 until len) {
+                var a = 0
+                var rr = 0
+                var g = 0
+                var bb = 0
+                var n = 0
+                for (k in -BLUR_RADIUS..BLUR_RADIUS) {
+                    val j = (i + k).coerceIn(0, len - 1)
+                    val c = if (horizontal) src[line * w + j] else src[j * w + line]
+                    a += c ushr 24
+                    rr += (c shr 16) and 0xFF
+                    g += (c shr 8) and 0xFF
+                    bb += c and 0xFF
+                    n++
+                }
+                val idx = if (horizontal) line * w + i else i * w + line
+                dst[idx] = ((a / n) shl 24) or ((rr / n) shl 16) or ((g / n) shl 8) or (bb / n)
+            }
+        }
+    }
+}

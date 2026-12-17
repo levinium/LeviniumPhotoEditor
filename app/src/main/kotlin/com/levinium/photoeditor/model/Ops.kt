@@ -1,0 +1,112 @@
+package com.levinium.photoeditor.model
+
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+
+/** A point in source-bitmap pixels. */
+data class P(val x: Float, val y: Float) {
+    operator fun plus(o: P) = P(x + o.x, y + o.y)
+    operator fun minus(o: P) = P(x - o.x, y - o.y)
+}
+
+/** An axis-aligned rectangle in source-bitmap pixels, always normalised (l <= r, t <= b). */
+data class R(val l: Float, val t: Float, val r: Float, val b: Float) {
+    val width get() = r - l
+    val height get() = b - t
+    fun contains(p: P) = p.x in l..r && p.y in t..b
+    fun inflate(d: Float) = R(l - d, t - d, r + d, b + d)
+    fun offset(d: P) = R(l + d.x, t + d.y, r + d.x, b + d.y)
+
+    companion object {
+        fun of(a: P, b: P) = R(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
+    }
+}
+
+enum class StrokeKind { PEN, HIGHLIGHTER }
+enum class RegionMode { BLUR, PIXELATE }
+
+/**
+ * One step of the edit. The document is the original bitmap plus an ordered list of these.
+ * Every coordinate is in source-bitmap pixels, so a later rotate or flip carries earlier
+ * annotations and the crop with it. Ops are immutable: an edit replaces an op by id.
+ */
+sealed interface Op {
+    val id: Long
+}
+
+/** Geometry ops change the orientation; they are applied in list order. */
+sealed interface GeometryOp : Op
+
+data class RotateOp(override val id: Long, val clockwise: Boolean) : GeometryOp
+data class FlipOp(override val id: Long, val horizontal: Boolean) : GeometryOp
+
+/** At most one crop is in effect: the editor replaces it rather than adding another. */
+data class CropOp(override val id: Long, val rect: R) : Op
+
+/** Ops that draw onto the image, in list order. */
+sealed interface DrawOp : Op {
+    fun moved(d: P): DrawOp
+    fun recolored(color: Int): DrawOp
+}
+
+data class StrokeOp(
+    override val id: Long,
+    val kind: StrokeKind,
+    val points: List<P>,
+    val color: Int,
+    val width: Float,
+) : DrawOp {
+    override fun moved(d: P) = copy(points = points.map { it + d })
+    override fun recolored(color: Int) = copy(color = color)
+}
+
+data class RectOp(override val id: Long, val rect: R, val color: Int, val width: Float) : DrawOp {
+    override fun moved(d: P) = copy(rect = rect.offset(d))
+    override fun recolored(color: Int) = copy(color = color)
+}
+
+data class ArrowOp(override val id: Long, val from: P, val to: P, val color: Int, val width: Float) : DrawOp {
+    override fun moved(d: P) = copy(from = from + d, to = to + d)
+    override fun recolored(color: Int) = copy(color = color)
+}
+
+/**
+ * Text drawn at [at] (top-left of the first line). [lin] is the 2x2 linear transform
+ * (a, b, c, d as in Matrix MSCALE_X, MSKEW_X, MSKEW_Y, MSCALE_Y) from text space to source
+ * space, captured when the text was placed so it reads upright on the view it was typed on.
+ */
+data class TextOp(
+    override val id: Long,
+    val at: P,
+    val text: String,
+    val color: Int,
+    val size: Float,
+    val lin: List<Float> = listOf(1f, 0f, 0f, 1f),
+) : DrawOp {
+    override fun moved(d: P) = copy(at = at + d)
+    override fun recolored(color: Int) = copy(color = color)
+}
+
+data class RegionOp(override val id: Long, val rect: R, val mode: RegionMode) : DrawOp {
+    override fun moved(d: P) = copy(rect = rect.offset(d))
+    override fun recolored(color: Int) = this
+}
+
+/** Distance from [p] to the segment [a]-[b]. */
+fun distToSegment(p: P, a: P, b: P): Float {
+    val dx = b.x - a.x
+    val dy = b.y - a.y
+    val len2 = dx * dx + dy * dy
+    if (len2 == 0f) return hypot(p.x - a.x, p.y - a.y)
+    val t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).coerceIn(0f, 1f)
+    return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+}
+
+/** Distance from [p] to the outline of [r]; zero when inside it. */
+fun distToRect(p: P, r: R): Float {
+    if (r.contains(p)) return 0f
+    val dx = max(max(r.l - p.x, 0f), p.x - r.r)
+    val dy = max(max(r.t - p.y, 0f), p.y - r.b)
+    return hypot(dx, dy)
+}

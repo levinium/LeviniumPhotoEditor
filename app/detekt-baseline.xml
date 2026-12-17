@@ -1,0 +1,83 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:CropMath.kt$CropMath$nearL || nearR || nearT || nearB</ID>
+    <ID>ComplexCondition:Renderer.kt$Renderer$l == 0 &amp;&amp; t == 0 &amp;&amp; w == full.width &amp;&amp; h == full.height</ID>
+    <ID>CyclomaticComplexMethod:CropMath.kt$CropMath$fun hit(frame: R, x: Float, y: Float, slop: Float): CropHandle</ID>
+    <ID>CyclomaticComplexMethod:EditorCanvas.kt$@Composable fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier)</ID>
+    <ID>CyclomaticComplexMethod:EditorCanvas.kt$private suspend fun AwaitPointerEventScope.drawGesture( vm: EditorViewModel, rendered: Rendered, map: ViewMap, down: PointerInputChange, setDraft: (Op?) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:EditorScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun EditorScreen(vm: EditorViewModel, bars: SystemBarSizes, onExit: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:ImageIo.kt$ImageIo$private fun loadLegacy(context: Context, uri: Uri): Bitmap</ID>
+    <ID>LoopWithTooManyJumpStatements:EditorCanvas.kt$while</ID>
+    <ID>MagicNumber:EditorCanvas.kt$0.5f</ID>
+    <ID>MagicNumber:EditorCanvas.kt$12f</ID>
+    <ID>MagicNumber:EditorCanvas.kt$18f</ID>
+    <ID>MagicNumber:EditorCanvas.kt$3</ID>
+    <ID>MagicNumber:EditorCanvas.kt$3f</ID>
+    <ID>MagicNumber:EditorCanvas.kt$4</ID>
+    <ID>MagicNumber:EditorCanvas.kt$5f</ID>
+    <ID>MagicNumber:EditorCanvas.kt$6f</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0.004f</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0.008f</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0.014f</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0.035f</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0.055f</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0.085f</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0x1E</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0x24</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0x35</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0x39</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0x43</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0x47</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0x88</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0x8C</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0x8E</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0xA0</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0xAA</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0xD8</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0xE5</ID>
+    <ID>MagicNumber:EditorViewModel.kt$0xFB</ID>
+    <ID>MagicNumber:EditorViewModel.kt$EditorViewModel$12f</ID>
+    <ID>MagicNumber:Geometry.kt$Geometry$9</ID>
+    <ID>MagicNumber:Geometry.kt$Geometry$90f</ID>
+    <ID>MagicNumber:ImageIo.kt$ImageIo$180f</ID>
+    <ID>MagicNumber:ImageIo.kt$ImageIo$270f</ID>
+    <ID>MagicNumber:ImageIo.kt$ImageIo$90f</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$0.114f</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$0.299f</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$0.587f</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$0.5f</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$0xFF</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$16</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$200</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$24</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$255</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$255f</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$3</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$4</ID>
+    <ID>MagicNumber:Renderer.kt$Renderer$8</ID>
+    <ID>MagicNumber:ViewMap.kt$ViewMap$0.0001f</ID>
+    <ID>MatchingDeclarationName:SystemBars.kt$SystemBarSizes</ID>
+    <ID>ModifierMissing:EditorScreen.kt$EditorScreen</ID>
+    <ID>MultipleEmitters:Tools.kt$CropOptions</ID>
+    <ID>MultipleEmitters:Tools.kt$RotateOptions</ID>
+    <ID>MutableStateAutoboxing:EditorViewModel.kt$EditorViewModel$mutableStateOf(1)</ID>
+    <ID>NestedBlockDepth:Renderer.kt$Renderer$private fun blurPass(src: IntArray, dst: IntArray, w: Int, h: Int, horizontal: Boolean)</ID>
+    <ID>ReturnCount:EditorCanvas.kt$private fun grabHandle(op: Op, map: ViewMap, rendered: Rendered, at: Offset, slop: Float): Grab?</ID>
+    <ID>TooGenericExceptionCaught:EditorViewModel.kt$EditorViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ImageIo.kt$ImageIo$e: Exception</ID>
+    <ID>TooManyFunctions:EditorCanvas.kt$com.levinium.photoeditor.ui.EditorCanvas.kt</ID>
+    <ID>TooManyFunctions:EditorViewModel.kt$EditorViewModel : AndroidViewModel</ID>
+    <ID>TooManyFunctions:ImageIo.kt$ImageIo</ID>
+    <ID>TooManyFunctions:Renderer.kt$Renderer</ID>
+    <ID>TooManyFunctions:Tools.kt$com.levinium.photoeditor.ui.Tools.kt</ID>
+    <ID>ViewModelForwarding:EditorScreen.kt$EditorCanvas(vm, Modifier.weight(1f))</ID>
+    <ID>ViewModelForwarding:EditorScreen.kt$TextDialog(vm, draft.text)</ID>
+    <ID>ViewModelForwarding:EditorScreen.kt$ToolBar(vm)</ID>
+    <ID>ViewModelForwarding:EditorScreen.kt$ToolOptions(vm, bars)</ID>
+    <ID>ViewModelForwarding:Tools.kt$CropOptions(vm, bars)</ID>
+    <ID>ViewModelForwarding:Tools.kt$RotateOptions(vm)</ID>
+    <ID>ViewModelForwarding:Tools.kt$SelectOptions(vm)</ID>
+  </CurrentIssues>
+</SmellBaseline>
