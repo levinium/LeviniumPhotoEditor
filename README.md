@@ -38,6 +38,8 @@ No Google Play Services, no network permission, no ads, no analytics.
 - **Faces** (on-device face detection): finds the faces in a photo, small and tilted ones in
   group shots included, and blurs, pixelates or boxes them all with one tap. Tap a face first
   to leave it alone.
+- **Erase** (on-device object removal): paint over something and it is gone, filled in from
+  what is around it. Works on the photo, not on your markup, and each erase can be undone.
 - **Adjust:** brightness, contrast, highlights, shadows, saturation, warmth, tint and vignette,
   each a slider with its own reset.
 - **Filters:** Warm, Cool, Vivid, B&W, Noir, Sepia, Fade, Vintage and Vignette, shown as live
@@ -81,6 +83,8 @@ No Google Play Services, no network permission, no ads, no analytics.
      **Hide found** covers. Tap or drag over words to pick them for **Hide picked** or **Copy**.
    - **Faces:** faces are found when you open the tool and outlined in red. Tap a face to
      leave it alone (dashed outline), choose Blur, Pixelate or Box, then tap **Hide faces**.
+   - **Erase:** pick a brush size and paint over what should go, a little past its edges.
+     It is filled in when you lift your finger (about a second). Zoom in for small things.
    - **Blur:** drag a rectangle; choose Blur, Pixelate or Box first.
 4. Tap **Save**, or **Share**.
 
@@ -135,6 +139,7 @@ Release builds are signed when a `keystore.properties` file (`keyAlias`, `keyPas
 | Finding personal data in text | `model/TextScan.kt` (unit tested) |
 | Straighten transform | `model/Affine.kt` (unit tested) |
 | Face detection (YuNet) | `detect/FaceDetector.kt`, `model/FaceDecode.kt` (unit tested) |
+| Object eraser (MI-GAN) | `detect/ObjectEraser.kt`, `detect/Eraser.kt`, `model/EraseMath.kt` (unit tested) |
 
 Every coordinate in an operation is in source-bitmap pixels. Rotate and flip operations build
 one matrix from source to "oriented" pixels, and the crop is applied last, so rotating after
@@ -158,6 +163,12 @@ so a large photo is searched whole and in overlapping 2 x 2 and 3 x 3 tiles, and
 same face are merged. The 2560 px preview of a 13-person group photo takes about half a second
 on a Pixel 10 Pro XL. Faces become ordinary redaction areas, widened for hair and chin.
 
+Erase runs MI-GAN, a 28 MB inpainting model built for phones, on ONNX Runtime. The model sees the
+stroke and an area its own size around it on every side, taken from the full-resolution photo
+with earlier erases on it. Only the filled-in stroke is kept: an erase op holds it as a small PNG
+in source pixels, drawn onto the photo before straighten, colour and annotations. So undo,
+saving at full size and reopening a session never run the model again.
+
 Adjustments and filters are one operation, applied to the photo before any annotation, so a
 B&W filter never greys out a red arrow. The tone curve and colour matrix fold into nine
 256-entry tables, so each pixel costs nine table lookups.
@@ -180,10 +191,9 @@ Services, no ML Kit.
 
 - **Text recognition and auto-redact:** done (Find text).
 - **Face blur:** done (Faces).
+- **Object eraser:** done (Erase).
 - **More of it:** names and street addresses, more languages than English, and a stronger
   recogniser for camera photos (PaddleOCR on ONNX Runtime).
-- **Object eraser:** paint over an object and fill the area in from its surroundings
-  (inpainting).
 - **Subject cutout:** separate the subject from the background and export it with
   transparency.
 - **Upscale:** super-resolution for small images and crops.
@@ -197,7 +207,8 @@ Third-party parts under Apache-2.0: [Tesseract](https://github.com/tesseract-ocr
 [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) (`app/src/main/assets/tessdata`),
 and [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization).
 
-Third-party parts under MIT: [ONNX Runtime](https://github.com/microsoft/onnxruntime) and the
+Third-party parts under MIT: [ONNX Runtime](https://github.com/microsoft/onnxruntime), the
 [YuNet](https://github.com/ShiqiYu/libfacedetection) face detector from the
-[OpenCV Zoo](https://github.com/opencv/opencv_zoo) (`app/src/main/assets/models`, with its
-licence).
+[OpenCV Zoo](https://github.com/opencv/opencv_zoo), and the
+[MI-GAN](https://github.com/Picsart-AI-Research/MI-GAN) inpainting model by Picsart AI Research
+(both models in `app/src/main/assets/models`, each with its licence).

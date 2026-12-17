@@ -20,22 +20,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.levinium.photoeditor.detect.ObjectEraser
 import com.levinium.photoeditor.detect.FaceDetector
 import com.levinium.photoeditor.io.ImageIo
 import com.levinium.photoeditor.io.LoadedImage
 import com.levinium.photoeditor.io.SessionStore
 import com.levinium.photoeditor.model.AdjustOp
-import com.levinium.photoeditor.model.Affine
 import com.levinium.photoeditor.model.AdjustParam
+import com.levinium.photoeditor.model.Affine
 import com.levinium.photoeditor.model.CropMath
 import com.levinium.photoeditor.model.CropOp
-import com.levinium.photoeditor.model.DrawOp
 import com.levinium.photoeditor.model.CropRatio
+import com.levinium.photoeditor.model.DrawOp
+import com.levinium.photoeditor.model.EraseOp
 import com.levinium.photoeditor.model.Filter
 import com.levinium.photoeditor.model.FlipOp
 import com.levinium.photoeditor.model.Geometry
@@ -50,17 +53,22 @@ import com.levinium.photoeditor.model.PiiHit
 import com.levinium.photoeditor.model.PiiKind
 import com.levinium.photoeditor.model.R
 import com.levinium.photoeditor.model.RegionMode
-import com.levinium.photoeditor.model.ShapeKind
-import com.levinium.photoeditor.model.StepOp
-import com.levinium.photoeditor.model.StraightenOp
-import com.levinium.photoeditor.model.straightenDegrees
 import com.levinium.photoeditor.model.RegionOp
 import com.levinium.photoeditor.model.RotateOp
 import com.levinium.photoeditor.model.Session
+import com.levinium.photoeditor.model.ShapeKind
+import com.levinium.photoeditor.model.StepOp
+import com.levinium.photoeditor.model.StraightenOp
+import com.levinium.photoeditor.model.StrokeOp
+import com.levinium.photoeditor.model.straightenDegrees
 import com.levinium.photoeditor.model.union
 import com.levinium.photoeditor.ocr.TextScanResult
 import com.levinium.photoeditor.ocr.TextScanner
 import com.levinium.photoeditor.render.Renderer
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,16 +79,15 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 enum class Tool {
-    CROP, FIND_TEXT, FACES, ROTATE, ADJUST, FILTERS, SELECT, PEN, HIGHLIGHTER, RECT, ARROW, TEXT, STEP, BLUR,
+    CROP, FIND_TEXT, FACES, ERASE, ROTATE, ADJUST, FILTERS, SELECT, PEN, HIGHLIGHTER, RECT, ARROW, TEXT, STEP, BLUR,
 }
 
 /** Progress of reading the text in the image for the Find text tool. */
+/** Eraser brush widths, in dp on screen, so a zoomed-in view paints finer in the photo. */
+enum class BrushSize(val label: String, val dp: Int) { SMALL("Small", 16), MEDIUM("Medium", 32), LARGE("Large", 56) }
+
 /** The Faces tool's search. Face areas are in straightened source pixels, like any op. */
 sealed interface FaceState {
     data object Idle : FaceState
@@ -256,7 +263,8 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
     fun startScan() {
         val img = image ?: return
         val src = preview ?: return
-        val straight = ops.filterIsInstance<StraightenOp>()
+        // Scans see the photo as straightened and erased, before colour and annotations.
+        val straight = ops.filter { it is StraightenOp || it is EraseOp }
         if (img == scannedImage && straight == scannedStraighten && scan !is ScanState.Failed) return
         scanJob?.cancel()
         scannedImage = img
@@ -381,7 +389,8 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
     fun startFaceScan() {
         val img = image ?: return
         val src = preview ?: return
-        val straight = ops.filterIsInstance<StraightenOp>()
+        // Scans see the photo as straightened and erased, before colour and annotations.
+        val straight = ops.filter { it is StraightenOp || it is EraseOp }
         val key = img to straight
         if (key == faceKey && faces !is FaceState.Failed) return
         faceJob?.cancel()
@@ -433,8 +442,48 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
         face.r + face.width * FACE_SIDE_PAD, face.b + face.height * FACE_BOTTOM_PAD,
     )
 
+    // ---- Erase: remove an object and fill the area in from around it ----
+
+    private val eraser = ObjectEraser(app)
+
+    var brush by mutableStateOf(BrushSize.MEDIUM)
+
+    /** The stroke being erased, shown until the result is in. */
+    var pendingErase by mutableStateOf<StrokeOp?>(null)
+        private set
+
+    /** Erases what [stroke] (straightened source pixels) covers and fills it in from around it. */
+    fun erase(stroke: StrokeOp) {
+        val img = image ?: return
+        if (pendingErase != null) return
+        val base = ops
+        val src = img.bitmap
+        // Erases live in source pixels before straightening, like the photo itself.
+        val unturn = Affine.straighten(src.width.toFloat(), src.height.toFloat(), base.straightenDegrees()).inverse()
+        val points = stroke.points.map(unturn::map)
+        val width = stroke.width * unturn.scale
+        pendingErase = stroke
+        viewModelScope.launch {
+            try {
+                val started = SystemClock.elapsedRealtime()
+                val op = withContext(Dispatchers.Default) { eraser.patch(src, base, points, width) }
+                if (BuildConfig.LOG_RENDER_TIMES) {
+                    Log.d(LOG_TAG, "erase in ${SystemClock.elapsedRealtime() - started} ms")
+                }
+                if (op != null && image == img) commit(ops + op.copy(id = newId()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Could not erase: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                pendingErase = null
+            }
+        }
+    }
+
     override fun onCleared() {
         faceDetector.close()
+        eraser.close()
         super.onCleared()
     }
 
@@ -548,7 +597,9 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
     /** Small renders of every filter for the Filters tool, redone when the image turns or crops. */
     private fun startThumbnails() {
         viewModelScope.launch {
-            snapshotFlow { Triple(image, tool == Tool.FILTERS, ops.filter { it is GeometryOp || it is CropOp }) }
+            snapshotFlow {
+                Triple(image, tool == Tool.FILTERS, ops.filter { it is GeometryOp || it is CropOp || it is EraseOp })
+            }
                 .distinctUntilChanged()
                 .collectLatest { (img, visible, frameOps) ->
                     if (img == null || !visible) return@collectLatest

@@ -6,20 +6,18 @@ import android.graphics.RectF
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.geometry.isSpecified
-import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -29,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -39,6 +38,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -51,13 +51,13 @@ import com.levinium.photoeditor.Tool
 import com.levinium.photoeditor.model.ArrowOp
 import com.levinium.photoeditor.model.CropMath
 import com.levinium.photoeditor.model.DrawOp
-import com.levinium.photoeditor.model.Op
 import com.levinium.photoeditor.model.OcrWord
+import com.levinium.photoeditor.model.Op
 import com.levinium.photoeditor.model.P
 import com.levinium.photoeditor.model.R
 import com.levinium.photoeditor.model.RectOp
-import com.levinium.photoeditor.model.StepOp
 import com.levinium.photoeditor.model.RegionOp
+import com.levinium.photoeditor.model.StepOp
 import com.levinium.photoeditor.model.StrokeKind
 import com.levinium.photoeditor.model.StrokeOp
 import com.levinium.photoeditor.model.TextOp
@@ -142,7 +142,7 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                 val ctx = GestureCtx()
                 when (vm.tool) {
                     Tool.CROP -> cropGesture(ctx, vm, currentRendered, map, down, slopPx, minCropPx) { liveCrop = it }
-                    Tool.PEN, Tool.HIGHLIGHTER, Tool.RECT, Tool.ARROW, Tool.BLUR ->
+                    Tool.PEN, Tool.HIGHLIGHTER, Tool.RECT, Tool.ARROW, Tool.BLUR, Tool.ERASE ->
                         drawGesture(ctx, vm, currentRendered, map, down) { draft = it }
                     Tool.TEXT -> textGesture(ctx, vm, currentRendered, map, down, slopPx)
                     Tool.STEP -> stepGesture(ctx, vm, currentRendered, map, down)
@@ -176,7 +176,7 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                 // The rendered bitmap is the oriented image at the preview proxy's scale.
                 val toScreen = map.orientedMatrix().apply { preScale(1 / rendered.scale, 1 / rendered.scale) }
                 nc.drawBitmap(rendered.bitmap, toScreen, Paint(Paint.FILTER_BITMAP_FLAG))
-                draft?.let { d ->
+                (draft ?: vm.pendingErase)?.let { d ->
                     if (d is DrawOp && d !is RegionOp) {
                         nc.concat(map.sourceMatrix(g))
                         Renderer.drawOp(nc, d)
@@ -290,6 +290,9 @@ private suspend fun AwaitPointerEventScope.cropGesture(
     vm.setCrop(if (full) null else g.toSource(latest))
 }
 
+/** The eraser's brush mark: translucent red over what is to go. */
+private const val ERASE_MARK = 0x99E53935.toInt()
+
 private suspend fun AwaitPointerEventScope.drawGesture(
     ctx: GestureCtx,
     vm: EditorViewModel,
@@ -304,8 +307,10 @@ private suspend fun AwaitPointerEventScope.drawGesture(
         val o = map.toOriented(pos)
         return g.toSource(P(o.x.coerceIn(bounds.l, bounds.r), o.y.coerceIn(bounds.t, bounds.b)))
     }
-    val start = src(down.position)
     val tool = vm.tool
+    // One erase at a time: the model is still filling in the last one.
+    if (vm.pendingErase != null) return
+    val start = src(down.position)
     val points = mutableListOf(start)
     fun build(end: P): Op = when (tool) {
         Tool.PEN, Tool.HIGHLIGHTER -> StrokeOp(
@@ -314,6 +319,7 @@ private suspend fun AwaitPointerEventScope.drawGesture(
         )
         Tool.RECT -> RectOp(0, R.of(start, end), vm.color, vm.strokeWidth, vm.shapeKind, vm.shapeFilled)
         Tool.ARROW -> ArrowOp(0, start, end, vm.color, vm.strokeWidth)
+        Tool.ERASE -> StrokeOp(0, StrokeKind.PEN, points.toList(), ERASE_MARK, vm.brush.dp.dp.toPx() / map.scale)
         else -> RegionOp(0, R.of(start, end), vm.regionMode)
     }
     down.consume()
@@ -327,8 +333,15 @@ private suspend fun AwaitPointerEventScope.drawGesture(
     }
     setDraft(null)
     if (lifted == null) return
-    val op = build(end)
-    if (isBigEnough(op, MIN_SHAPE_PX / map.scale)) vm.add(withId(op, vm.newId()))
+    finishDraw(vm, tool, build(end), MIN_SHAPE_PX / map.scale)
+}
+
+/** An eraser stroke goes to the eraser; a shape is kept when it is not an accidental tap. */
+private fun finishDraw(vm: EditorViewModel, tool: Tool, op: Op, minLen: Float) {
+    when {
+        op is StrokeOp && tool == Tool.ERASE -> vm.erase(op)
+        isBigEnough(op, minLen) -> vm.add(withId(op, vm.newId()))
+    }
 }
 
 /** Drops accidental taps: shapes need some size, arrows some length. */

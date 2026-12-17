@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.RotateLeft
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowOutward
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.Compare
@@ -93,6 +94,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.levinium.photoeditor.BrushSize
 import com.levinium.photoeditor.EditorViewModel
 import com.levinium.photoeditor.FaceState
 import com.levinium.photoeditor.PALETTE
@@ -126,6 +128,7 @@ private val TOOLS = listOf(
     ToolDef(Tool.CROP, "Crop", Icons.Filled.Crop),
     ToolDef(Tool.FIND_TEXT, "Find text", Icons.Filled.DocumentScanner),
     ToolDef(Tool.FACES, "Faces", Icons.Filled.Face),
+    ToolDef(Tool.ERASE, "Erase", Icons.Filled.AutoFixHigh),
     ToolDef(Tool.ROTATE, "Rotate", Icons.Filled.Rotate90DegreesCw),
     ToolDef(Tool.ADJUST, "Adjust", Icons.Filled.Tune),
     ToolDef(Tool.FILTERS, "Filters", Icons.Filled.PhotoFilter),
@@ -212,6 +215,7 @@ fun ToolOptions(vm: EditorViewModel, bars: SystemBarSizes, modifier: Modifier = 
                 scanKey = (vm.image ?: Unit) to vm.ops.straightenDegrees(),
                 actions = FacesActions(vm::startFaceScan, vm::hideFaces) { vm.faceMode = it },
             )
+            Tool.ERASE -> EraseOptions(vm.pendingErase != null, vm.brush) { vm.brush = it }
             Tool.BLUR -> OptionRow { RegionModeChoice(vm.regionMode) { vm.regionMode = it } }
             else -> {
                 // Colours and width on separate rows, so neither scrolls out of sight on a phone.
@@ -335,6 +339,27 @@ private fun FindTextOptions(ui: FindTextUi, scanKey: Any, actions: FoundTextActi
             OptionRow { Text("No text found", style = MaterialTheme.typography.bodyLarge) }
         } else {
             FoundTextPanel(scan, ui, actions)
+        }
+    }
+}
+
+/** Brush sizes, or a spinner while the last stroke is being filled in. */
+@Composable
+private fun EraseOptions(erasing: Boolean, brush: BrushSize, onPick: (BrushSize) -> Unit) {
+    OptionRow {
+        if (erasing) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+            Text("Erasing…", style = MaterialTheme.typography.bodyLarge)
+        } else {
+            BrushSize.entries.forEach { b ->
+                FilterChip(
+                    selected = brush == b,
+                    onClick = { onPick(b) },
+                    label = { Text(b.label) },
+                    modifier = Modifier.height(44.dp),
+                )
+            }
+            Text("Paint over what to remove.", style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

@@ -89,4 +89,5 @@ internal object OpNames {
     const val STEP = "step"
     const val STRAIGHTEN = "straighten"
     const val ADJUST = "adjust"
+    const val ERASE = "erase"
 }

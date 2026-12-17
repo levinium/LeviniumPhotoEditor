@@ -39,6 +39,16 @@ facts that a new session on any computer needs on top of it.
   took the debug APK from 98 MB to 56 MB. `MIN_SCORE` (0.7, `detect/FaceDetector.kt`) was tuned on
   a public-domain NASA group photo: faces 0.93 to 0.95, wall panels 0.30 to 0.67. Faces default to
   blur, the one place blur is the default: a face is not text to be guessed back.
+- **Erase uses MI-GAN** (`assets/models/migan_pipeline_v2.onnx`, the authors' whole ONNX pipeline:
+  uint8 RGB image and mask in, any size; MIT, licence beside it). `EraseOp` keeps only the
+  filled stroke as a base64 PNG in source pixels before straightening, so nothing re-runs the
+  model. The stroke is grown by `GROW` (1.25) because a stroke ending on an object's edge left
+  its rim, which the model then spread into the hole. A context of half the hole size was tried:
+  no sharper, and it drew a row of dark dots.
+- **R8 needs `-keep class ai.onnxruntime.**`** (`proguard-rules.pro`): ONNX Runtime's JNI finds
+  classes by name and the AAR has no rules; without it the shrunk app aborts in
+  `OrtSession.run`. The `profile` build type must stay declared after `release`: `initWith`
+  copies only what release has set so far, and declared first it was never shrunk.
 - **Straighten turns the photo, not the frame.** `StraightenOp` acts on source pixels first
   (`Geometry.imageMatrix`) and zooms to cover; draw-op coordinates are straightened source
   pixels, so `EditorViewModel.straightenedOps` maps them (`DrawOp.mapped`) whenever the angle

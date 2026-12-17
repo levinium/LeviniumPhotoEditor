@@ -69,15 +69,6 @@ android {
             applicationIdSuffix = ".debug"
             buildConfigField("boolean", "LOG_RENDER_TIMES", "true")
         }
-        // The release build (shrunk by R8, not debuggable) signed with the debug key: for timing
-        // and for checking that shrinking broke nothing. Installs next to the debug build.
-        register("profile") {
-            initWith(getByName("release"))
-            applicationIdSuffix = ".profile"
-            signingConfig = signingConfigs.getByName("debug")
-            matchingFallbacks += listOf("release")
-            buildConfigField("boolean", "LOG_RENDER_TIMES", "true")
-        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -85,6 +76,16 @@ android {
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
+        }
+        // The release build (shrunk by R8, not debuggable) signed with the debug key: for timing
+        // and for checking that shrinking broke nothing. Installs next to the debug build.
+        register("profile") {
+            // After release: initWith copies what release has set so far.
+            initWith(getByName("release"))
+            applicationIdSuffix = ".profile"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "LOG_RENDER_TIMES", "true")
         }
     }
 

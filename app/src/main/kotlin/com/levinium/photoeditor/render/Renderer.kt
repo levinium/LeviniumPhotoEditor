@@ -13,6 +13,7 @@ import androidx.core.graphics.scale
 import com.levinium.photoeditor.model.AdjustOp
 import com.levinium.photoeditor.model.ArrowOp
 import com.levinium.photoeditor.model.DrawOp
+import com.levinium.photoeditor.model.EraseOp
 import com.levinium.photoeditor.model.Geometry
 import com.levinium.photoeditor.model.Op
 import com.levinium.photoeditor.model.R
@@ -84,7 +85,9 @@ object Renderer {
         canvas.save()
         canvas.concat(geometry.imageMatrix)
         val srcRect = RectF(0f, 0f, geometry.srcWidth.toFloat(), geometry.srcHeight.toFloat())
-        canvas.drawBitmap(source, null, srcRect, Paint(Paint.FILTER_BITMAP_FLAG))
+        val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(source, null, srcRect, smooth)
+        drawErases(canvas, ops, smooth)
         canvas.restore()
         // The colour step applies to the photo, never to annotations drawn on top of it.
         (ops.lastOrNull { it is AdjustOp } as AdjustOp?)?.let { adjust ->
@@ -112,6 +115,29 @@ object Renderer {
     }
 
     private fun R.scaled(s: Float) = R(l * s, t * s, r * s, b * s)
+
+    /** Erase patches, in source pixels before straightening: they are part of the photo. */
+    private fun drawErases(canvas: Canvas, ops: List<Op>, paint: Paint) {
+        for (op in ops) {
+            if (op !is EraseOp) continue
+            canvas.drawBitmap(Patches.bitmap(op), null, RectF(op.rect.l, op.rect.t, op.rect.r, op.rect.b), paint)
+        }
+    }
+
+    /**
+     * [area] (source pixels) of the full-resolution [source] with the erases in [ops] on it, scaled
+     * by [scale]: what the object eraser sees. No straighten, colour or annotations.
+     */
+    fun photoArea(source: Bitmap, ops: List<Op>, area: R, scale: Float): Bitmap {
+        val out = createBitmap(max(1, (area.width * scale).roundToInt()), max(1, (area.height * scale).roundToInt()))
+        val canvas = Canvas(out)
+        canvas.scale(scale, scale)
+        canvas.translate(-area.l, -area.t)
+        val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(source, 0f, 0f, smooth)
+        drawErases(canvas, ops, smooth)
+        return out
+    }
 
     fun export(source: Bitmap, ops: List<Op>): Bitmap {
         val geometry = Geometry(source.width, source.height, ops)

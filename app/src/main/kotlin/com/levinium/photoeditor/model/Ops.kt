@@ -72,6 +72,19 @@ data class StraightenOp(override val id: Long, val degrees: Float) : Op
 /** The straighten angle in effect, in degrees; zero when there is none. */
 fun List<Op>.straightenDegrees(): Float = filterIsInstance<StraightenOp>().firstOrNull()?.degrees ?: 0f
 
+/**
+ * Part of the photo filled in by the object eraser: [png] (a base64 PNG, transparent outside the
+ * erased area) drawn into [rect], in source pixels before straightening. It is part of the photo,
+ * not an annotation: drawn under the colour step and every annotation, and never mapped by
+ * straighten. Erases are drawn in list order, each over the ones before.
+ */
+@Serializable
+@SerialName(OpNames.ERASE)
+data class EraseOp(override val id: Long, val rect: R, val png: String) : Op {
+    // The patch can be large; logs and debuggers need only where it is.
+    override fun toString() = "EraseOp(id=$id, rect=$rect, png=${png.length} chars)"
+}
+
 /** At most one crop is in effect: the editor replaces it rather than adding another. */
 @Serializable
 @SerialName(OpNames.CROP)
