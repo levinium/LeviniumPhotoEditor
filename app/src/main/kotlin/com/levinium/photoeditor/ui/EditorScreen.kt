@@ -166,9 +166,10 @@ fun EditorScreen(vm: EditorViewModel, bars: SystemBarSizes, onExit: () -> Unit) 
                 }
             } else {
                 EditorCanvas(vm, Modifier.weight(1f))
+                // No tools for an image that could not be opened: they would wait for it forever.
+                ToolOptions(vm, bars)
+                ToolBar(vm)
             }
-            ToolOptions(vm, bars)
-            ToolBar(vm)
         }
     }
 

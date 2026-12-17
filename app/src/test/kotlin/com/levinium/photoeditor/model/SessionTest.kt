@@ -76,6 +76,13 @@ class SessionTest {
     }
 
     @Test
+    fun cropRatioRoundTripsAndOldSessionsHaveNone() {
+        val json = Session.of("u", 1, "CROP", History(emptyList()), emptyList(), "R16_9").encode()
+        assertEquals("R16_9", Session.decode(json)!!.cropRatio)
+        assertEquals(null, Session.decode(json.replace(",\"cropRatio\":\"R16_9\"", ""))!!.cropRatio)
+    }
+
+    @Test
     fun sessionsFromBeforeMarkupExtrasStillLoad() {
         val old = Session.of("u", 3, null, History(listOf(rect, text)), emptyList()).encode()
             .replace(",\"shape\":\"RECT\",\"filled\":false", "")

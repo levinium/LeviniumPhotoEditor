@@ -17,6 +17,7 @@ data class Session(
     val uri: String,
     val nextId: Long,
     val tool: String? = null,
+    val cropRatio: String? = null,
     val ops: List<Op>,
     val states: List<List<Int>>,
     val index: Int,
@@ -35,7 +36,14 @@ data class Session(
             encodeDefaults = true
         }
 
-        fun of(uri: String, nextId: Long, tool: String?, history: History, savedOps: List<Op>): Session {
+        fun of(
+            uri: String,
+            nextId: Long,
+            tool: String?,
+            history: History,
+            savedOps: List<Op>,
+            cropRatio: String? = null,
+        ): Session {
             val table = LinkedHashMap<Op, Int>()
             fun ref(list: List<Op>) = list.map { op -> table.getOrPut(op) { table.size } }
             val states = history.states.map(::ref)
@@ -44,6 +52,7 @@ data class Session(
                 uri = uri,
                 nextId = nextId,
                 tool = tool,
+                cropRatio = cropRatio,
                 ops = table.keys.toList(),
                 states = states,
                 index = history.index,

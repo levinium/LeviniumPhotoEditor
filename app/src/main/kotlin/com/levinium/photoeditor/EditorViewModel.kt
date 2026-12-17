@@ -474,7 +474,7 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
     fun persistSession() {
         val uri = sourceUri ?: return
         if (image == null) return
-        val session = Session.of(uri.toString(), nextId, tool.name, history, savedOps)
+        val session = Session.of(uri.toString(), nextId, tool.name, history, savedOps, cropRatio.name)
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { sessions.write(sessionId, session) }
                 .onFailure { Log.w(LOG_TAG, "Could not keep the edit session", it) }
@@ -601,6 +601,7 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
                 restore?.let { s ->
                     nextId = s.nextId
                     tool = Tool.entries.firstOrNull { it.name == s.tool } ?: tool
+                    cropRatio = CropRatio.entries.firstOrNull { it.name == s.cropRatio } ?: CropRatio.FREE
                 }
                 refreshFlags()
             } catch (e: Exception) {

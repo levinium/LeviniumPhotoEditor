@@ -1,10 +1,12 @@
 package com.levinium.photoeditor.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,14 +48,15 @@ import androidx.compose.material.icons.filled.LooksOne
 import androidx.compose.material.icons.filled.PhotoFilter
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Rotate90DegreesCw
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Rotate90DegreesCw
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -66,6 +68,8 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,9 +79,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -92,22 +102,23 @@ import com.levinium.photoeditor.Tool
 import com.levinium.photoeditor.model.AdjustOp
 import com.levinium.photoeditor.model.AdjustParam
 import com.levinium.photoeditor.model.CropRatio
-import com.levinium.photoeditor.model.RectOp
-import com.levinium.photoeditor.model.ShapeKind
-import com.levinium.photoeditor.model.StepOp
-import com.levinium.photoeditor.model.straightenDegrees
-import java.util.Locale
-import kotlinx.coroutines.launch
 import com.levinium.photoeditor.model.DrawOp
 import com.levinium.photoeditor.model.Filter
 import com.levinium.photoeditor.model.GeometryOp
 import com.levinium.photoeditor.model.PiiKind
+import com.levinium.photoeditor.model.RectOp
 import com.levinium.photoeditor.model.RegionMode
 import com.levinium.photoeditor.model.RegionOp
+import com.levinium.photoeditor.model.ShapeKind
+import com.levinium.photoeditor.model.StepOp
 import com.levinium.photoeditor.model.TextOp
+import com.levinium.photoeditor.model.straightenDegrees
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private data class ToolDef(val tool: Tool, val label: String, val icon: ImageVector)
 
@@ -487,11 +498,11 @@ private fun StraightenSlider(degrees: Float, onChange: (Float) -> Unit, onDone: 
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.width(132.dp),
         )
-        Slider(
+        TwoWaySlider(
             value = degrees,
-            onValueChange = onChange,
-            onValueChangeFinished = onDone,
-            valueRange = -MAX_STRAIGHTEN..MAX_STRAIGHTEN,
+            onChange = onChange,
+            onDone = onDone,
+            range = -MAX_STRAIGHTEN..MAX_STRAIGHTEN,
             modifier = Modifier.weight(1f).testTag("straighten"),
         )
         IconButton(onClick = onReset, enabled = degrees != 0f) {
@@ -817,11 +828,11 @@ private fun ValueSlider(
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.width(112.dp),
         )
-        Slider(
+        TwoWaySlider(
             value = value,
-            onValueChange = onChange,
-            onValueChangeFinished = onDone,
-            valueRange = range,
+            onChange = onChange,
+            onDone = onDone,
+            range = range,
             modifier = Modifier.weight(1f).testTag("value-slider"),
         )
         IconButton(onClick = onReset, enabled = value != if (range.start < 0f) 0f else 1f) {
@@ -830,6 +841,64 @@ private fun ValueSlider(
         BeforeButton(compare, onCompare)
     }
 }
+
+/**
+ * A slider whose filled part runs from zero to the thumb, so a range that goes both ways
+ * (-100 to 100, -45 to 45 degrees) shows which way it is set. A range from zero fills as usual.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TwoWaySlider(
+    value: Float,
+    onChange: (Float) -> Unit,
+    onDone: () -> Unit,
+    range: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+) {
+    Slider(
+        value = value,
+        onValueChange = onChange,
+        onValueChangeFinished = onDone,
+        valueRange = range,
+        modifier = modifier,
+        track = { state -> if (range.start < 0f) CentredTrack(state) else SliderDefaults.Track(state) },
+    )
+}
+
+/**
+ * Material's track, filled from zero instead of from the start. Material 3 has one, but not
+ * public in the pinned version. Same colours, height and gap at the thumb as its own track.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CentredTrack(state: SliderState) {
+    val colors = SliderDefaults.colors()
+    val active = colors.activeTrackColor
+    val inactive = colors.inactiveTrackColor
+    Canvas(Modifier.fillMaxWidth().height(TRACK_HEIGHT)) {
+        val span = state.valueRange.endInclusive - state.valueRange.start
+        fun x(v: Float) = (v - state.valueRange.start) / span * size.width
+        val thumb = x(state.value)
+        val zero = x(0f)
+        val gap = THUMB_GAP.toPx()
+        val round = CornerRadius(size.height / 2)
+        val inner = CornerRadius(INNER_CORNER.toPx())
+        val parts = listOf(
+            RoundRect(0f, 0f, thumb - gap, size.height, round, inner, inner, round),
+            RoundRect(thumb + gap, 0f, size.width, size.height, inner, round, round, inner),
+        )
+        for (part in parts) {
+            if (part.width <= 0f) continue
+            val path = Path().apply { addRoundRect(part) }
+            drawPath(path, inactive)
+            clipPath(path) { drawRect(active, Offset(min(zero, thumb), 0f), Size(abs(thumb - zero), size.height)) }
+        }
+    }
+}
+
+private val TRACK_HEIGHT = 16.dp
+private val THUMB_GAP = 6.dp
+private val INNER_CORNER = 2.dp
 
 /** Shows the photo without colour changes while held. */
 @Composable
