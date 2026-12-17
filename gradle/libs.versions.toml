@@ -3,6 +3,7 @@
 kotlin = "2.4.10"
 kotlinx-serialization = "1.13.0"
 tesseract4android = "4.9.0"
+onnxruntime = "1.22.0"
 #Detekt
 detekt = "1.23.8"
 detektCompose = "0.4.28"
@@ -38,6 +39,7 @@ compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview"
 compose-detekt = { module = "io.nlopez.compose.rules:detekt", version.ref = "detektCompose" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 tesseract4android = { module = "cz.adaptech.tesseract4android:tesseract4android", version.ref = "tesseract4android" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 junit = { module = "junit:junit", version.ref = "junit" }
 [plugins]
 android = { id = "com.android.application", version.ref = "gradlePlugins-agp" }

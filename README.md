@@ -35,6 +35,9 @@ No Google Play Services, no network permission, no ads, no analytics.
   finds emails, phone numbers, card numbers (checked with the Luhn digit), SSNs, IBANs and long
   account numbers, and covers them all with one tap. Tap or drag over any words to pick them,
   then hide them or copy their text.
+- **Faces** (on-device face detection): finds the faces in a photo, small and tilted ones in
+  group shots included, and blurs, pixelates or boxes them all with one tap. Tap a face first
+  to leave it alone.
 - **Adjust:** brightness, contrast, highlights, shadows, saturation, warmth, tint and vignette,
   each a slider with its own reset.
 - **Filters:** Warm, Cool, Vivid, B&W, Noir, Sepia, Fade, Vintage and Vignette, shown as live
@@ -76,6 +79,8 @@ No Google Play Services, no network permission, no ads, no analytics.
    - **Find text:** the text is read when you open the tool (about half a second for a
      screenshot). Found personal data is outlined in red; the chips choose which kinds
      **Hide found** covers. Tap or drag over words to pick them for **Hide picked** or **Copy**.
+   - **Faces:** faces are found when you open the tool and outlined in red. Tap a face to
+     leave it alone (dashed outline), choose Blur, Pixelate or Box, then tap **Hide faces**.
    - **Blur:** drag a rectangle; choose Blur, Pixelate or Box first.
 4. Tap **Save**, or **Share**.
 
@@ -129,6 +134,7 @@ Release builds are signed when a `keystore.properties` file (`keyAlias`, `keyPas
 | Text recognition (Tesseract) | `ocr/TextScanner.kt` |
 | Finding personal data in text | `model/TextScan.kt` (unit tested) |
 | Straighten transform | `model/Affine.kt` (unit tested) |
+| Face detection (YuNet) | `detect/FaceDetector.kt`, `model/FaceDecode.kt` (unit tested) |
 
 Every coordinate in an operation is in source-bitmap pixels. Rotate and flip operations build
 one matrix from source to "oriented" pixels, and the crop is applied last, so rotating after
@@ -146,6 +152,11 @@ Find text runs Tesseract on the preview copy as captured. Tesseract reads only u
 so when that reading is unsure it tries the other three quarter turns and keeps the one with
 the most confident letters. Word boxes are kept in source pixels, so the user's own rotating
 and cropping need no new scan. Hiding adds ordinary redaction areas, which stay editable.
+
+Faces runs YuNet, a 230 KB face detector, on ONNX Runtime. The model sees a 640 x 640 picture,
+so a large photo is searched whole and in overlapping 2 x 2 and 3 x 3 tiles, and boxes of the
+same face are merged. The 2560 px preview of a 13-person group photo takes about half a second
+on a Pixel 10 Pro XL. Faces become ordinary redaction areas, widened for hair and chin.
 
 Adjustments and filters are one operation, applied to the photo before any annotation, so a
 B&W filter never greys out a red arrow. The tone curve and colour matrix fold into nine
@@ -168,9 +179,9 @@ All of these must run fully on the device with free, open models: no network, no
 Services, no ML Kit.
 
 - **Text recognition and auto-redact:** done (Find text).
+- **Face blur:** done (Faces).
 - **More of it:** names and street addresses, more languages than English, and a stronger
   recogniser for camera photos (PaddleOCR on ONNX Runtime).
-- **Face blur:** detect faces and propose blur regions.
 - **Object eraser:** paint over an object and fill the area in from its surroundings
   (inpainting).
 - **Subject cutout:** separate the subject from the background and export it with
@@ -181,7 +192,12 @@ Services, no ML Kit.
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
 
-Third-party parts, all Apache-2.0: [Tesseract](https://github.com/tesseract-ocr/tesseract) through
+Third-party parts under Apache-2.0: [Tesseract](https://github.com/tesseract-ocr/tesseract) through
 [Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android), the English model from
 [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) (`app/src/main/assets/tessdata`),
 and [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization).
+
+Third-party parts under MIT: [ONNX Runtime](https://github.com/microsoft/onnxruntime) and the
+[YuNet](https://github.com/ShiqiYu/libfacedetection) face detector from the
+[OpenCV Zoo](https://github.com/opencv/opencv_zoo) (`app/src/main/assets/models`, with its
+licence).

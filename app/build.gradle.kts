@@ -38,6 +38,14 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     // Tesseract reads its model from a file; stored uncompressed, it copies out quickly.
+    // Native libraries (Tesseract, ONNX Runtime) are compressed in the APK: about a third of the
+    // download, at the cost of being unpacked on install.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     androidResources { noCompress += "traineddata" }
 
     signingConfigs {
@@ -125,6 +133,7 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.tesseract4android)
+    implementation(libs.onnxruntime.android)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

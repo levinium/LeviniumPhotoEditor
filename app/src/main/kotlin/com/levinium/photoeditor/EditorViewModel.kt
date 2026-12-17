@@ -25,6 +25,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.levinium.photoeditor.detect.FaceDetector
 import com.levinium.photoeditor.io.ImageIo
 import com.levinium.photoeditor.io.LoadedImage
 import com.levinium.photoeditor.io.SessionStore
@@ -75,9 +76,19 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-enum class Tool { CROP, FIND_TEXT, ROTATE, ADJUST, FILTERS, SELECT, PEN, HIGHLIGHTER, RECT, ARROW, TEXT, STEP, BLUR }
+enum class Tool {
+    CROP, FIND_TEXT, FACES, ROTATE, ADJUST, FILTERS, SELECT, PEN, HIGHLIGHTER, RECT, ARROW, TEXT, STEP, BLUR,
+}
 
 /** Progress of reading the text in the image for the Find text tool. */
+/** The Faces tool's search. Face areas are in straightened source pixels, like any op. */
+sealed interface FaceState {
+    data object Idle : FaceState
+    data object Running : FaceState
+    data class Done(val faces: List<R>) : FaceState
+    data class Failed(val message: String) : FaceState
+}
+
 sealed interface ScanState {
     data object Idle : ScanState
     data object Running : ScanState
@@ -115,6 +126,9 @@ private const val SURE_SCORE = 20f
 
 /** Pixelated areas reach this far past the text, as a fraction of its height. */
 private const val REDACT_PAD = 0.2f
+private const val FACE_SIDE_PAD = 0.15f
+private const val FACE_TOP_PAD = 0.3f
+private const val FACE_BOTTOM_PAD = 0.1f
 
 /** A text being typed: new at [at] with [lin], or an edit of [editingId]. */
 data class TextDraft(val at: P, val lin: List<Float>, val text: String = "", val editingId: Long? = null)
@@ -332,11 +346,96 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
         return runs
     }
 
-    private fun hide(areas: List<R>) {
+    // A solid box by default: pixelated or blurred text can be partly recovered by software.
+    private fun hide(areas: List<R>, mode: RegionMode = RegionMode.BOX, what: String = "area") {
         if (areas.isEmpty()) return
-        // A solid box: pixelated or blurred text can be partly recovered by guessing software.
-        commit(ops + areas.map { RegionOp(newId(), it, RegionMode.BOX) })
-        message = if (areas.size == 1) "Hid 1 area" else "Hid ${areas.size} areas"
+        commit(ops + areas.map { RegionOp(newId(), it, mode) })
+        message = if (areas.size == 1) "Hid 1 $what" else "Hid ${areas.size} ${what}s"
+    }
+
+    // ---- Faces: find faces on the device and blur them ----
+
+    private val faceDetector = FaceDetector(app)
+    private var faceJob: Job? = null
+    private var faceKey: Any? = null
+
+    var faces by mutableStateOf<FaceState>(FaceState.Idle)
+        private set
+
+    /** How Hide faces covers them. */
+    var faceMode by mutableStateOf(RegionMode.BLUR)
+
+    /** Faces the user tapped to leave alone. */
+    var skippedFaces by mutableStateOf<Set<R>>(emptySet())
+        private set
+
+    val foundFaces: List<R> get() = (faces as? FaceState.Done)?.faces.orEmpty()
+
+    /** The areas Hide faces would cover: found, not skipped, not covered already. */
+    val facesToHide: List<R> get() = uncovered(foundFaces.filterNot { it in skippedFaces }.map(::faceArea))
+
+    /**
+     * Looks for faces once per image and angle. Photos are upright as captured, so the other
+     * quarter turns are tried only when none is found that way.
+     */
+    fun startFaceScan() {
+        val img = image ?: return
+        val src = preview ?: return
+        val straight = ops.filterIsInstance<StraightenOp>()
+        val key = img to straight
+        if (key == faceKey && faces !is FaceState.Failed) return
+        faceJob?.cancel()
+        faceKey = key
+        skippedFaces = emptySet()
+        faces = FaceState.Running
+        val scale = previewScale
+        faceJob = viewModelScope.launch {
+            faces = try {
+                val started = SystemClock.elapsedRealtime()
+                val found = withContext(Dispatchers.Default) {
+                    findFaces(src, img.bitmap.width, img.bitmap.height, scale, straight)
+                }
+                if (BuildConfig.LOG_RENDER_TIMES) {
+                    Log.d(LOG_TAG, "faces ${found.size} in ${SystemClock.elapsedRealtime() - started} ms")
+                }
+                FaceState.Done(found)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                FaceState.Failed(e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    private suspend fun findFaces(src: Bitmap, width: Int, height: Int, scale: Float, straight: List<Op>): List<R> {
+        val ctx = currentCoroutineContext()
+        for (turns in SCAN_TURNS) {
+            ctx.ensureActive()
+            val g = Geometry(width, height, straight + turns)
+            val pic = Renderer.renderOriented(src, straight + turns, g, scale)
+            val found = faceDetector.detect(pic) { ctx.ensureActive() }
+            pic.recycle()
+            if (found.isNotEmpty()) return found.map { g.toSource(it.rect.divided(scale)) }
+        }
+        return emptyList()
+    }
+
+    /** Leaves a face alone, or takes it back. */
+    fun toggleFace(face: R) {
+        skippedFaces = if (face in skippedFaces) skippedFaces - face else skippedFaces + face
+    }
+
+    fun hideFaces() = hide(facesToHide, faceMode, "face")
+
+    /** A face box reaches from brows to chin: widen it, and more upwards for the hair. */
+    fun faceArea(face: R): R = R(
+        face.l - face.width * FACE_SIDE_PAD, face.t - face.height * FACE_TOP_PAD,
+        face.r + face.width * FACE_SIDE_PAD, face.b + face.height * FACE_BOTTOM_PAD,
+    )
+
+    override fun onCleared() {
+        faceDetector.close()
+        super.onCleared()
     }
 
     private fun padded(r: R): R = r.inflate(min(r.width, r.height) * REDACT_PAD)
@@ -490,6 +589,10 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
                 image = loaded
                 scanJob?.cancel()
                 scan = ScanState.Idle
+                faceJob?.cancel()
+                faces = FaceState.Idle
+                faceKey = null
+                skippedFaces = emptySet()
                 scannedImage = null
                 pickedWords = emptySet()
                 history = restore?.history ?: History()

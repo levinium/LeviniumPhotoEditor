@@ -33,6 +33,12 @@ facts that a new session on any computer needs on top of it.
 - **Find text scans the image as captured**, not as the user rotated it, and tries other
   quarter turns only when unsure (`SURE_CONFIDENCE`, `SURE_SCORE` in `EditorViewModel.kt`,
   tuned on the phone: upright text scored ~198 at 94% mean confidence, sideways 0 to 29).
+- **Faces use YuNet** (`assets/models/face_detection_yunet_2023mar.onnx`, MIT, licence beside it)
+  on ONNX Runtime `onnxruntime-android` from Maven Central, held at 1.22.0: 1.32 doubles the AAR
+  (59 MB) for nothing YuNet needs. Native libraries are compressed (`useLegacyPackaging`), which
+  took the debug APK from 98 MB to 56 MB. `MIN_SCORE` (0.7, `detect/FaceDetector.kt`) was tuned on
+  a public-domain NASA group photo: faces 0.93 to 0.95, wall panels 0.30 to 0.67. Faces default to
+  blur, the one place blur is the default: a face is not text to be guessed back.
 - **Straighten turns the photo, not the frame.** `StraightenOp` acts on source pixels first
   (`Geometry.imageMatrix`) and zooms to cover; draw-op coordinates are straightened source
   pixels, so `EditorViewModel.straightenedOps` maps them (`DrawOp.mapped`) whenever the angle

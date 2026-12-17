@@ -148,6 +148,7 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                     Tool.STEP -> stepGesture(ctx, vm, currentRendered, map, down)
                     Tool.SELECT -> selectGesture(ctx, vm, currentRendered, map, down, slopPx)
                     Tool.FIND_TEXT -> pickWordsGesture(ctx, vm, currentRendered, map, down, slopPx)
+                    Tool.FACES -> faceTapGesture(ctx, vm, currentRendered, map, down)
                     Tool.ROTATE, Tool.ADJUST, Tool.FILTERS -> Unit
                 }
                 // A tool that ignored the touch still lets a second finger turn it into a pinch.
@@ -193,6 +194,7 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                 Tool.SELECT -> vm.shownOps.firstOrNull { it.id == vm.selectedId }
                     ?.let { drawSelection(map, rendered, it) }
                 Tool.FIND_TEXT -> drawFoundText(map, rendered, vm)
+                Tool.FACES -> drawFaces(map, rendered, vm)
                 else -> Unit
             }
         }
@@ -443,6 +445,40 @@ private fun DrawScope.drawFoundText(map: ViewMap, rendered: Rendered, vm: Editor
         val r = sourceRectOnScreen(map, g, area)
         drawRect(FOUND_FILL, r.topLeft, r.size)
         drawRect(FOUND_OUTLINE, r.topLeft, r.size, style = Stroke(2 * thin))
+    }
+}
+
+/** Faces: a tap on a found face leaves it alone, or takes it back. */
+private suspend fun AwaitPointerEventScope.faceTapGesture(
+    ctx: GestureCtx,
+    vm: EditorViewModel,
+    rendered: Rendered,
+    map: ViewMap,
+    down: PointerInputChange,
+) {
+    val g = rendered.geometry
+    val face = vm.foundFaces.lastOrNull { vm.faceArea(it).contains(g.toSource(map.toOriented(down.position))) }
+        ?: return
+    down.consume()
+    val up = track(ctx, down) {} ?: return
+    if (hypot(up.x - down.position.x, up.y - down.position.y) <= TAP_MOVE_PX) vm.toggleFace(face)
+}
+
+private fun DrawScope.drawFaces(map: ViewMap, rendered: Rendered, vm: EditorViewModel) {
+    val g = rendered.geometry
+    val thin = 2.dp.toPx()
+    val dash = PathEffect.dashPathEffect(floatArrayOf(12.dp.toPx(), 8.dp.toPx()))
+    for (face in vm.foundFaces) {
+        val area = vm.faceArea(face)
+        if (vm.isHidden(area)) continue
+        val r = sourceRectOnScreen(map, g, area)
+        if (face in vm.skippedFaces) {
+            drawRect(Color.Black, r.topLeft, r.size, style = Stroke(thin * 2))
+            drawRect(Color.White, r.topLeft, r.size, style = Stroke(thin, pathEffect = dash))
+        } else {
+            drawRect(FOUND_FILL, r.topLeft, r.size)
+            drawRect(FOUND_OUTLINE, r.topLeft, r.size, style = Stroke(thin))
+        }
     }
 }
 

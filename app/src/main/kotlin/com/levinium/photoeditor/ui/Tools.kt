@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.LooksOne
 import androidx.compose.material.icons.filled.PhotoFilter
@@ -83,6 +84,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.levinium.photoeditor.EditorViewModel
+import com.levinium.photoeditor.FaceState
 import com.levinium.photoeditor.PALETTE
 import com.levinium.photoeditor.ScanState
 import com.levinium.photoeditor.SystemBarSizes
@@ -112,6 +114,7 @@ private data class ToolDef(val tool: Tool, val label: String, val icon: ImageVec
 private val TOOLS = listOf(
     ToolDef(Tool.CROP, "Crop", Icons.Filled.Crop),
     ToolDef(Tool.FIND_TEXT, "Find text", Icons.Filled.DocumentScanner),
+    ToolDef(Tool.FACES, "Faces", Icons.Filled.Face),
     ToolDef(Tool.ROTATE, "Rotate", Icons.Filled.Rotate90DegreesCw),
     ToolDef(Tool.ADJUST, "Adjust", Icons.Filled.Tune),
     ToolDef(Tool.FILTERS, "Filters", Icons.Filled.PhotoFilter),
@@ -192,6 +195,11 @@ fun ToolOptions(vm: EditorViewModel, bars: SystemBarSizes, modifier: Modifier = 
                 FindTextUi(vm.scan, vm.piiKinds, vm.foundToHide.size, vm.pickedWords.size),
                 scanKey = (vm.image ?: Unit) to vm.ops.straightenDegrees(),
                 actions = foundTextActions(vm),
+            )
+            Tool.FACES -> FacesOptions(
+                FacesUi(vm.faces, vm.facesToHide.size, vm.skippedFaces.size, vm.faceMode),
+                scanKey = (vm.image ?: Unit) to vm.ops.straightenDegrees(),
+                actions = FacesActions(vm::startFaceScan, vm::hideFaces) { vm.faceMode = it },
             )
             Tool.BLUR -> OptionRow { RegionModeChoice(vm.regionMode) { vm.regionMode = it } }
             else -> {
@@ -316,6 +324,50 @@ private fun FindTextOptions(ui: FindTextUi, scanKey: Any, actions: FoundTextActi
             OptionRow { Text("No text found", style = MaterialTheme.typography.bodyLarge) }
         } else {
             FoundTextPanel(scan, ui, actions)
+        }
+    }
+}
+
+/** What the Faces panel shows. */
+private class FacesUi(val state: FaceState, val toHide: Int, val skipped: Int, val mode: RegionMode)
+
+private class FacesActions(val scan: () -> Unit, val hide: () -> Unit, val setMode: (RegionMode) -> Unit)
+
+/** [scanKey] changes when faces must be looked for again (another image or angle). */
+@Composable
+private fun FacesOptions(ui: FacesUi, scanKey: Any, actions: FacesActions) {
+    LaunchedEffect(scanKey) { actions.scan() }
+    when (val state = ui.state) {
+        FaceState.Idle, FaceState.Running -> OptionRow {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+            Text("Looking for faces…", style = MaterialTheme.typography.bodyLarge)
+        }
+        is FaceState.Failed -> OptionRow { Text("Could not look for faces: ${state.message}") }
+        is FaceState.Done -> if (state.faces.isEmpty()) {
+            OptionRow { Text("No faces found. Use Blur to cover any by hand.") }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OptionRow {
+                    Button(
+                        onClick = actions.hide,
+                        enabled = ui.toHide > 0,
+                        modifier = Modifier.height(52.dp).testTag("hide-faces"),
+                    ) {
+                        Icon(Icons.Filled.Face, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Hide faces (${ui.toHide})")
+                    }
+                    Text(
+                        if (ui.skipped > 0) {
+                            "${ui.skipped} left alone. Tap a face to change."
+                        } else {
+                            "Tap a face to leave it alone."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                OptionRow { RegionModeChoice(ui.mode, actions.setMode) }
+            }
         }
     }
 }
