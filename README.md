@@ -53,7 +53,9 @@ No Google Play Services, no network permission, no ads, no analytics.
 2. Pick **Levinium Photo Editor** (choose *Always* to skip the picker next time).
 3. Pick a tool from the bottom bar. Only one tool is active at a time:
    - **Crop:** drag any edge or corner, or drag inside the frame to move it. Use the presets to
-     drop the status or navigation bar. **Reset** removes the crop.
+     drop the status or navigation bar. **Reset** removes the crop. The shape chips (Free,
+     Original, Square, 4:3, 3:2, 16:9) fit the largest frame of that shape and keep it while
+     you drag; the turn button switches it between portrait and landscape.
    - **Rotate:** rotate and flip buttons. **Reset** undoes all rotation and flipping.
    - **Adjust:** pick a setting (a dot marks the ones in use) and drag its slider.
    - **Filters:** tap a thumbnail, then set its strength.
@@ -147,7 +149,7 @@ Everything in *Features* above.
 
 ### Phase 1.x: polish
 
-- Crop aspect-ratio presets (free, original, 1:1, 4:3, 16:9) and straighten.
+- Straighten (turn by a small angle while cropping).
 - Nav bar preset for landscape screenshots with a side navigation bar.
 - Filled and rounded boxes, ellipses, numbered step markers, text background.
 - Translations, a proper launcher icon and store listing (F-Droid).

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.PhotoFilter
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Rotate90DegreesCw
 import androidx.compose.material.icons.filled.TextFields
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,6 +79,7 @@ import com.levinium.photoeditor.SystemBarSizes
 import com.levinium.photoeditor.Tool
 import com.levinium.photoeditor.model.AdjustOp
 import com.levinium.photoeditor.model.AdjustParam
+import com.levinium.photoeditor.model.CropRatio
 import com.levinium.photoeditor.model.DrawOp
 import com.levinium.photoeditor.model.Filter
 import com.levinium.photoeditor.model.GeometryOp
@@ -152,7 +155,10 @@ fun ToolOptions(vm: EditorViewModel, bars: SystemBarSizes, modifier: Modifier = 
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         when (vm.tool) {
-            Tool.CROP -> OptionRow { CropOptions(vm, bars) }
+            Tool.CROP -> {
+                OptionRow { CropOptions(vm, bars) }
+                OptionRow { CropRatioChoice(vm.cropRatio, onPick = vm::applyCropRatio) }
+            }
             Tool.ROTATE -> OptionRow { RotateOptions(vm) }
             Tool.ADJUST -> AdjustOptions(colorPanel(vm))
             Tool.FILTERS -> FilterOptions(colorPanel(vm), vm.filterThumbs)
@@ -286,6 +292,7 @@ private fun CropOptions(vm: EditorViewModel, bars: SystemBarSizes) {
         onClick = {
             val cur = g.orientedCrop(vm.ops)
             val status = bars.scaled(bars.statusBar, shortSide)
+            vm.cropRatio = CropRatio.FREE
             vm.setCrop(g.toSource(cur.copy(t = max(cur.t, min(status, cur.b - 1f)))))
         },
         modifier = Modifier.height(52.dp).testTag("crop-status"),
@@ -294,11 +301,36 @@ private fun CropOptions(vm: EditorViewModel, bars: SystemBarSizes) {
         onClick = {
             val cur = g.orientedCrop(vm.ops)
             val nav = bars.scaled(bars.navBar, shortSide)
+            vm.cropRatio = CropRatio.FREE
             vm.setCrop(g.toSource(cur.copy(b = min(cur.b, max(g.height - nav, cur.t + 1f)))))
         },
         modifier = Modifier.height(52.dp).testTag("crop-nav"),
     ) { Text("Remove nav bar") }
-    OutlinedButton(onClick = { vm.setCrop(null) }, modifier = Modifier.height(52.dp)) { Text("Reset") }
+    OutlinedButton(
+        onClick = {
+            vm.cropRatio = CropRatio.FREE
+            vm.setCrop(null)
+        },
+        modifier = Modifier.height(52.dp),
+    ) { Text("Reset") }
+}
+
+/** Crop shape chips, then a button that turns the shape between portrait and landscape. */
+@Composable
+private fun CropRatioChoice(ratio: CropRatio, onPick: (CropRatio, Boolean) -> Unit) {
+    CropRatio.entries.forEach { r ->
+        FilterChip(
+            selected = ratio == r,
+            onClick = { onPick(r, false) },
+            label = { Text(r.label) },
+            modifier = Modifier.height(44.dp).testTag("ratio-${r.name.lowercase()}"),
+        )
+    }
+    FilledTonalIconButton(
+        onClick = { onPick(ratio, true) },
+        enabled = ratio != CropRatio.FREE && ratio != CropRatio.SQUARE,
+        modifier = Modifier.size(48.dp).testTag("ratio-turn"),
+    ) { Icon(Icons.Filled.ScreenRotation, contentDescription = "Turn the crop shape") }
 }
 
 @Composable

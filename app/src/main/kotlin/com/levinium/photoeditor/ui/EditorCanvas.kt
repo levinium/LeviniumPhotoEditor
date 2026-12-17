@@ -266,13 +266,16 @@ private suspend fun AwaitPointerEventScope.cropGesture(
     down.consume()
     val bounds = R(0f, 0f, g.width.toFloat(), g.height.toFloat())
     val minSize = min(minCropPx / map.scale, min(bounds.width, bounds.height) / 2)
+    val ratio = vm.lockedRatio(g, start)
     var latest = start
     val end = track(ctx, down) { pos ->
-        latest = CropMath.drag(
-            start, handle,
-            (pos.x - down.position.x) / map.scale, (pos.y - down.position.y) / map.scale,
-            bounds, minSize,
-        )
+        val dx = (pos.x - down.position.x) / map.scale
+        val dy = (pos.y - down.position.y) / map.scale
+        latest = if (ratio == null) {
+            CropMath.drag(start, handle, dx, dy, bounds, minSize)
+        } else {
+            CropMath.dragLocked(start, handle, dx, dy, bounds, minSize, ratio)
+        }
         setLive(latest)
     }
     setLive(null)

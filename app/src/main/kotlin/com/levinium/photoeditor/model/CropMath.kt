@@ -1,6 +1,8 @@
 package com.levinium.photoeditor.model
 
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 /** Which crop edges a drag moves. All four set means the whole frame moves. */
 data class CropHandle(val left: Boolean, val top: Boolean, val right: Boolean, val bottom: Boolean) {
@@ -8,6 +10,30 @@ data class CropHandle(val left: Boolean, val top: Boolean, val right: Boolean, v
 
     companion object {
         val MOVE = CropHandle(left = true, top = true, right = true, bottom = true)
+    }
+}
+
+/**
+ * Crop shapes, as long side to short side. Which way round follows the frame: a taller frame
+ * gets the portrait shape. [ORIGINAL] takes the image's own shape; [FREE] locks nothing.
+ */
+enum class CropRatio(val label: String, val long: Float, val short: Float) {
+    FREE("Free", 0f, 0f),
+    ORIGINAL("Original", 0f, 0f),
+    SQUARE("Square", 1f, 1f),
+    R4_3("4:3", 4f, 3f),
+    R3_2("3:2", 3f, 2f),
+    R16_9("16:9", 16f, 9f),
+    ;
+
+    /** Width / height for a frame that is [portrait], or null when nothing is locked. */
+    fun value(portrait: Boolean, imageWidth: Float, imageHeight: Float): Float? {
+        val (lg, sh) = when (this) {
+            FREE -> return null
+            ORIGINAL -> max(imageWidth, imageHeight) to min(imageWidth, imageHeight)
+            else -> long to short
+        }
+        return if (portrait) sh / lg else lg / sh
     }
 }
 
@@ -57,6 +83,80 @@ object CropMath {
         if (handle.top) t = (start.t + dy).clamp(bounds.t, b - minSize)
         if (handle.bottom) b = (start.b + dy).clamp(t + minSize, bounds.b)
         return R(l, t, r, b)
+    }
+
+    /**
+     * Like [drag], but the frame keeps [ratio] (width / height). A corner drag keeps the
+     * opposite corner where it is and follows whichever of the finger's two directions grows
+     * the frame more. An edge drag moves that edge and keeps the frame centred across it.
+     */
+    fun dragLocked(start: R, handle: CropHandle, dx: Float, dy: Float, bounds: R, minSize: Float, ratio: Float): R {
+        val horizontal = handle.left || handle.right
+        val vertical = handle.top || handle.bottom
+        // Smallest allowed width, so neither side drops below minSize.
+        val minW = max(minSize, minSize * ratio)
+        return when {
+            handle.isMove -> drag(start, handle, dx, dy, bounds, minSize)
+            horizontal && vertical -> lockedCorner(start, handle, dx, dy, bounds, minW, ratio)
+            vertical -> lockedTopOrBottom(start, handle.top, dy, bounds, minW, ratio)
+            else -> lockedSide(start, handle.left, dx, bounds, minW, ratio)
+        }
+    }
+
+    private fun lockedCorner(
+        start: R,
+        handle: CropHandle,
+        dx: Float,
+        dy: Float,
+        bounds: R,
+        minW: Float,
+        ratio: Float,
+    ): R {
+        val ax = if (handle.left) start.r else start.l
+        val ay = if (handle.top) start.b else start.t
+        val w0 = if (handle.left) start.r - (start.l + dx) else start.r + dx - start.l
+        val h0 = if (handle.top) start.b - (start.t + dy) else start.b + dy - start.t
+        val roomW = if (handle.left) ax - bounds.l else bounds.r - ax
+        val roomH = if (handle.top) ay - bounds.t else bounds.b - ay
+        val w = max(w0, h0 * ratio).clamp(minW, min(roomW, roomH * ratio))
+        val h = w / ratio
+        val l = if (handle.left) ax - w else ax
+        val t = if (handle.top) ay - h else ay
+        return R(l, t, l + w, t + h)
+    }
+
+    private fun lockedTopOrBottom(start: R, top: Boolean, dy: Float, bounds: R, minW: Float, ratio: Float): R {
+        val ay = if (top) start.b else start.t
+        val h0 = if (top) start.b - (start.t + dy) else start.b + dy - start.t
+        val roomH = if (top) ay - bounds.t else bounds.b - ay
+        val h = h0.clamp(minW / ratio, min(roomH, bounds.width / ratio))
+        val w = h * ratio
+        val l = ((start.l + start.r) / 2 - w / 2).clamp(bounds.l, bounds.r - w)
+        val t = if (top) ay - h else ay
+        return R(l, t, l + w, t + h)
+    }
+
+    private fun lockedSide(start: R, left: Boolean, dx: Float, bounds: R, minW: Float, ratio: Float): R {
+        val ax = if (left) start.r else start.l
+        val w0 = if (left) start.r - (start.l + dx) else start.r + dx - start.l
+        val roomW = if (left) ax - bounds.l else bounds.r - ax
+        val w = w0.clamp(minW, min(roomW, bounds.height * ratio))
+        val h = w / ratio
+        val t = ((start.t + start.b) / 2 - h / 2).clamp(bounds.t, bounds.b - h)
+        val l = if (left) ax - w else ax
+        return R(l, t, l + w, t + h)
+    }
+
+    /**
+     * The largest frame of [ratio] (width / height) inside [bounds], centred where [current]
+     * is centred, then moved just enough to lie inside [bounds].
+     */
+    fun fitRatio(current: R, bounds: R, ratio: Float): R {
+        val w = min(bounds.width, bounds.height * ratio)
+        val h = w / ratio
+        val l = ((current.l + current.r) / 2 - w / 2).clamp(bounds.l, bounds.r - w)
+        val t = ((current.t + current.b) / 2 - h / 2).clamp(bounds.t, bounds.b - h)
+        return R(l, t, l + w, t + h)
     }
 
     /** coerceIn that tolerates an empty range (it then returns [lo]) instead of throwing. */

@@ -30,7 +30,9 @@ import com.levinium.photoeditor.io.LoadedImage
 import com.levinium.photoeditor.io.SessionStore
 import com.levinium.photoeditor.model.AdjustOp
 import com.levinium.photoeditor.model.AdjustParam
+import com.levinium.photoeditor.model.CropMath
 import com.levinium.photoeditor.model.CropOp
+import com.levinium.photoeditor.model.CropRatio
 import com.levinium.photoeditor.model.Filter
 import com.levinium.photoeditor.model.FlipOp
 import com.levinium.photoeditor.model.Geometry
@@ -89,6 +91,7 @@ private const val DRAFT_MAX_SIDE = 1280
 private const val THUMB_MAX_SIDE = 240
 private const val LOG_TAG = "LeviniumRender"
 private const val SESSION_KEY = "session"
+private const val HALF_PIXEL = 0.5f
 
 /** Orientations tried when reading text: as captured, then a quarter turn either way, then upside down. */
 private val SCAN_TURNS: List<List<Op>> = listOf(
@@ -558,6 +561,28 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
     }
 
     fun setCrop(rect: R?) = commit(cropOpsWith(ops, rect))
+
+    /** The crop shape the frame keeps while dragging; [CropRatio.FREE] keeps none. */
+    var cropRatio by mutableStateOf(CropRatio.FREE)
+
+    /** Width / height the frame [frame] (oriented pixels) must keep, or null when free. */
+    fun lockedRatio(g: Geometry, frame: R): Float? =
+        cropRatio.value(frame.height > frame.width, g.width.toFloat(), g.height.toFloat())
+
+    /**
+     * Locks [ratio] and fits the frame to it: as large as the image allows, centred where the
+     * frame was, the same way round as the frame unless [turn] asks for the other way.
+     */
+    fun applyCropRatio(ratio: CropRatio, turn: Boolean = false) {
+        cropRatio = ratio
+        val g = rendered?.geometry ?: return
+        val current = g.orientedCrop(ops)
+        val bounds = R(0f, 0f, g.width.toFloat(), g.height.toFloat())
+        val value = ratio.value((current.height > current.width) != turn, bounds.r, bounds.b) ?: return
+        val frame = CropMath.fitRatio(current, bounds, value)
+        val full = frame.width >= bounds.width - HALF_PIXEL && frame.height >= bounds.height - HALF_PIXEL
+        setCrop(if (full) null else g.toSource(frame))
+    }
 
     // ---- colour ----
 
