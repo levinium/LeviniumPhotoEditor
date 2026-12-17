@@ -16,6 +16,8 @@ No Google Play Services, no network permission, no ads, no analytics.
   whole session: move or resize a box, recolour an arrow, retype a text, switch a blur to
   pixelate, or change the crop after you have drawn on the image.
 - **Unlimited undo and redo.**
+- **Nothing lost in the background.** If Android closes the app while you are in another app,
+  coming back to it from Recents reopens the photo with every edit and the whole undo history.
 - **A crop that works at the edges.** The image always has at least 32 dp of free space on
   every side, handles reach 36 dp around each edge and corner, and a drag that starts outside
   the image moves the edge it starts beyond. Dragging the bottom edge of a full-screen
@@ -94,6 +96,7 @@ Release builds are signed when a `keystore.properties` file (`keyAlias`, `keyPas
 | Edit model (operations) | `model/Ops.kt` |
 | Orientation from rotate/flip ops | `model/Geometry.kt` |
 | Undo/redo | `model/History.kt` |
+| Session kept across process death | `model/Session.kt` (unit tested), `io/SessionStore.kt` |
 | Crop hit-testing and dragging | `model/CropMath.kt` (unit tested) |
 | Rendering, blur, pixelate | `render/Renderer.kt` |
 | Adjustments and filters (model, colour maths) | `model/Adjust.kt` (unit tested) |
@@ -111,6 +114,12 @@ annotating keeps everything aligned. The canvas shows the oriented image re-rend
 main thread whenever the operations change; a crop drag only moves the frame, so it never
 re-renders (unless a vignette, which follows the crop, is on).
 
+When the editor leaves the screen it writes the session (image address, every history state,
+what was last saved, and the tool) as a small JSON file in no-backup storage; ops shared
+between states are stored once. A process started again by Android reads it back, decodes the
+image again and carries on. Leaving the editor deletes the file, and files older than a week
+are cleared. A photo-picker image keeps its read grant until then, so it can be reopened.
+
 Adjustments and filters are one operation, applied to the photo before any annotation, so a
 B&W filter never greys out a red arrow. The tone curve and colour matrix fold into nine
 256-entry tables, so each pixel costs nine table lookups.
@@ -126,7 +135,6 @@ Everything in *Features* above.
 - Crop aspect-ratio presets (free, original, 1:1, 4:3, 16:9) and straighten.
 - Nav bar preset for landscape screenshots with a side navigation bar.
 - Filled and rounded boxes, ellipses, numbered step markers, text background.
-- Keep the session across process death.
 - Translations, a proper launcher icon and store listing (F-Droid).
 
 ### Phase 2: on-device AI (not implemented)

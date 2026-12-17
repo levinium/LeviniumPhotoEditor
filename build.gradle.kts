@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android).apply(false)
     alias(libs.plugins.kotlinCompose).apply(false)
+    alias(libs.plugins.kotlinSerialization).apply(false)
     alias(libs.plugins.detekt).apply(false)
 }
 

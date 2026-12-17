@@ -1,16 +1,20 @@
 package com.levinium.photoeditor.model
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
 /** A point in source-bitmap pixels. */
+@Serializable
 data class P(val x: Float, val y: Float) {
     operator fun plus(o: P) = P(x + o.x, y + o.y)
     operator fun minus(o: P) = P(x - o.x, y - o.y)
 }
 
 /** An axis-aligned rectangle in source-bitmap pixels, always normalised (l <= r, t <= b). */
+@Serializable
 data class R(val l: Float, val t: Float, val r: Float, val b: Float) {
     val width get() = r - l
     val height get() = b - t
@@ -31,25 +35,36 @@ enum class RegionMode { BLUR, PIXELATE }
  * Every coordinate is in source-bitmap pixels, so a later rotate or flip carries earlier
  * annotations and the crop with it. Ops are immutable: an edit replaces an op by id.
  */
+@Serializable
 sealed interface Op {
     val id: Long
 }
 
 /** Geometry ops change the orientation; they are applied in list order. */
+@Serializable
 sealed interface GeometryOp : Op
 
+@Serializable
+@SerialName(OpNames.ROTATE)
 data class RotateOp(override val id: Long, val clockwise: Boolean) : GeometryOp
+@Serializable
+@SerialName(OpNames.FLIP)
 data class FlipOp(override val id: Long, val horizontal: Boolean) : GeometryOp
 
 /** At most one crop is in effect: the editor replaces it rather than adding another. */
+@Serializable
+@SerialName(OpNames.CROP)
 data class CropOp(override val id: Long, val rect: R) : Op
 
 /** Ops that draw onto the image, in list order. */
+@Serializable
 sealed interface DrawOp : Op {
     fun moved(d: P): DrawOp
     fun recolored(color: Int): DrawOp
 }
 
+@Serializable
+@SerialName(OpNames.STROKE)
 data class StrokeOp(
     override val id: Long,
     val kind: StrokeKind,
@@ -61,11 +76,15 @@ data class StrokeOp(
     override fun recolored(color: Int) = copy(color = color)
 }
 
+@Serializable
+@SerialName(OpNames.RECT)
 data class RectOp(override val id: Long, val rect: R, val color: Int, val width: Float) : DrawOp {
     override fun moved(d: P) = copy(rect = rect.offset(d))
     override fun recolored(color: Int) = copy(color = color)
 }
 
+@Serializable
+@SerialName(OpNames.ARROW)
 data class ArrowOp(override val id: Long, val from: P, val to: P, val color: Int, val width: Float) : DrawOp {
     override fun moved(d: P) = copy(from = from + d, to = to + d)
     override fun recolored(color: Int) = copy(color = color)
@@ -76,6 +95,8 @@ data class ArrowOp(override val id: Long, val from: P, val to: P, val color: Int
  * (a, b, c, d as in Matrix MSCALE_X, MSKEW_X, MSKEW_Y, MSCALE_Y) from text space to source
  * space, captured when the text was placed so it reads upright on the view it was typed on.
  */
+@Serializable
+@SerialName(OpNames.TEXT)
 data class TextOp(
     override val id: Long,
     val at: P,
@@ -88,6 +109,8 @@ data class TextOp(
     override fun recolored(color: Int) = copy(color = color)
 }
 
+@Serializable
+@SerialName(OpNames.REGION)
 data class RegionOp(override val id: Long, val rect: R, val mode: RegionMode) : DrawOp {
     override fun moved(d: P) = copy(rect = rect.offset(d))
     override fun recolored(color: Int) = this

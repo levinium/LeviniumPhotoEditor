@@ -5,18 +5,22 @@ package com.levinium.photoeditor.model
  * is cheap because ops are small immutable values shared between states.
  */
 class History(initial: List<Op> = emptyList()) {
-    private val states = mutableListOf(initial)
-    private var index = 0
+    private val list = mutableListOf(initial)
 
-    val current: List<Op> get() = states[index]
+    /** Every document state, oldest first, and the position of the current one. */
+    val states: List<List<Op>> get() = list
+    var index = 0
+        private set
+
+    val current: List<Op> get() = list[index]
     val canUndo get() = index > 0
     val canRedo get() = index < states.lastIndex
     val isEdited get() = current.isNotEmpty()
 
     fun push(next: List<Op>) {
         if (next == current) return
-        while (states.lastIndex > index) states.removeAt(states.lastIndex)
-        states.add(next)
+        while (list.lastIndex > index) list.removeAt(list.lastIndex)
+        list.add(next)
         index++
     }
 
@@ -28,5 +32,16 @@ class History(initial: List<Op> = emptyList()) {
     fun redo(): List<Op> {
         if (canRedo) index++
         return current
+    }
+
+    companion object {
+        /** Rebuilds a history from what [states] and [index] reported. */
+        fun restore(states: List<List<Op>>, index: Int): History {
+            require(states.isNotEmpty() && index in states.indices)
+            return History(states.first()).also {
+                it.list.addAll(states.drop(1))
+                it.index = index
+            }
+        }
     }
 }

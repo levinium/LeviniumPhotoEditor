@@ -1,6 +1,7 @@
 [versions]
 #jetbrains
 kotlin = "2.4.10"
+kotlinx-serialization = "1.13.0"
 #Detekt
 detekt = "1.23.8"
 detektCompose = "0.4.28"
@@ -34,8 +35,10 @@ compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-icons-extended = { module = "androidx.compose.material:material-icons-extended", version.ref = "compose-icons" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 compose-detekt = { module = "io.nlopez.compose.rules:detekt", version.ref = "detektCompose" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 junit = { module = "junit:junit", version.ref = "junit" }
 [plugins]
 android = { id = "com.android.application", version.ref = "gradlePlugins-agp" }
+kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 kotlinCompose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }

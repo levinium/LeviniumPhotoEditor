@@ -19,10 +19,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.scale
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.levinium.photoeditor.io.ImageIo
 import com.levinium.photoeditor.io.LoadedImage
+import com.levinium.photoeditor.io.SessionStore
 import com.levinium.photoeditor.model.AdjustOp
 import com.levinium.photoeditor.model.AdjustParam
 import com.levinium.photoeditor.model.CropOp
@@ -36,6 +39,7 @@ import com.levinium.photoeditor.model.P
 import com.levinium.photoeditor.model.R
 import com.levinium.photoeditor.model.RegionMode
 import com.levinium.photoeditor.model.RotateOp
+import com.levinium.photoeditor.model.Session
 import com.levinium.photoeditor.render.Renderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -44,6 +48,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -61,6 +66,7 @@ private const val PREVIEW_MAX_SIDE = 2560
 private const val DRAFT_MAX_SIDE = 1280
 private const val THUMB_MAX_SIDE = 240
 private const val LOG_TAG = "LeviniumRender"
+private const val SESSION_KEY = "session"
 
 /** A text being typed: new at [at] with [lin], or an edit of [editingId]. */
 data class TextDraft(val at: P, val lin: List<Float>, val text: String = "", val editingId: Long? = null)
@@ -74,7 +80,13 @@ val PALETTE = listOf(
 private val STROKE_FRACTIONS = floatArrayOf(0.004f, 0.008f, 0.014f)
 private val TEXT_FRACTIONS = floatArrayOf(0.035f, 0.055f, 0.085f)
 
-class EditorViewModel(app: Application) : AndroidViewModel(app) {
+class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewModel(app) {
+
+    private val sessions = SessionStore(app)
+
+    /** Names this edit's session file; kept in saved state so a restarted process finds it. */
+    private val sessionId: String = state.get<String>(SESSION_KEY)
+        ?: UUID.randomUUID().toString().also { state[SESSION_KEY] = it }
 
     var image by mutableStateOf<LoadedImage?>(null)
         private set
@@ -136,6 +148,50 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     init {
         startRendering()
         startThumbnails()
+        viewModelScope.launch(Dispatchers.IO) {
+            sessions.deleteStale(sessionId) { uri -> releaseReadGrant(uri.toUri()) }
+        }
+    }
+
+    // ---- session: survives Android ending the process while the editor is in the background ----
+
+    /** Reloads the image and the edit history if this editor was ended in the background. */
+    fun restoreSession(): Boolean {
+        val session = sessions.read(sessionId) ?: return false
+        load(session.uri.toUri(), session)
+        return true
+    }
+
+    /** Called whenever the editor leaves the screen. */
+    fun persistSession() {
+        val uri = sourceUri ?: return
+        if (image == null) return
+        val session = Session.of(uri.toString(), nextId, tool.name, history, savedOps)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { sessions.write(sessionId, session) }
+                .onFailure { Log.w(LOG_TAG, "Could not keep the edit session", it) }
+        }
+    }
+
+    /** Called when the user leaves the editor for good. */
+    fun endSession() {
+        sourceUri?.let(::releaseReadGrant)
+        viewModelScope.launch(Dispatchers.IO) { sessions.delete(sessionId) }
+    }
+
+    /** Keeps read access to a photo-picker image, so a restarted process can open it again. */
+    fun keepReadGrant(uri: Uri) {
+        runCatching {
+            getApplication<Application>().contentResolver
+                .takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    private fun releaseReadGrant(uri: Uri) {
+        val resolver = getApplication<Application>().contentResolver
+        if (resolver.persistedUriPermissions.any { it.uri == uri }) {
+            runCatching { resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
     }
 
     private fun startRendering() {
@@ -211,7 +267,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun load(uri: Uri) {
+    fun load(uri: Uri, restore: Session? = null) {
         if (sourceUri == uri && image != null) return
         sourceUri = uri
         viewModelScope.launch {
@@ -223,9 +279,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     makePreview(loaded.bitmap, DRAFT_MAX_SIDE).let { (b, s) -> draft = b; draftScale = s }
                 }
                 image = loaded
-                history = History()
-                ops = emptyList()
-                savedOps = emptyList()
+                history = restore?.history ?: History()
+                ops = history.current
+                savedOps = restore?.savedOps ?: emptyList()
+                restore?.let { s ->
+                    nextId = s.nextId
+                    tool = Tool.entries.firstOrNull { it.name == s.tool } ?: tool
+                }
                 refreshFlags()
             } catch (e: Exception) {
                 loadError = e.message ?: e.javaClass.simpleName

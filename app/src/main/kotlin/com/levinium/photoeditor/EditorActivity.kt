@@ -32,6 +32,7 @@ class EditorActivity : ComponentActivity() {
         if (uri == null) {
             if (vm.image == null) finish()
         } else {
+            vm.keepReadGrant(uri)
             vm.load(uri)
         }
     }
@@ -41,7 +42,8 @@ class EditorActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val bars = SystemBarSizes.measure(this)
 
-        if (vm.sourceUri == null) {
+        // After Android ended the process in the background, pick up the edit where it was.
+        if (vm.sourceUri == null && !vm.restoreSession()) {
             val uri = imageUri(intent)
             if (uri != null) {
                 vm.load(uri)
@@ -63,6 +65,11 @@ class EditorActivity : ComponentActivity() {
                 EditorScreen(vm, bars, onExit = ::finish)
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isFinishing) vm.endSession() else vm.persistSession()
     }
 
     private fun imageUri(intent: Intent?): Uri? = when (intent?.action) {

@@ -18,6 +18,9 @@ facts that a new session on any computer needs on top of it.
 - **Commits** are authored as the repo-local `levinium` identity. No AI co-author trailer.
 - **Colour work is one `AdjustOp`**, applied before annotations. Keep its maths in `ColorMath`
   (no Android types) so `ColorMathTest` can cover it.
+- **Session file format is on disk.** Op types are written under the fixed names in `OpNames`
+  (`model/Session.kt`). Never rename those; for an incompatible change, raise `Session.VERSION`
+  (old files are then ignored, not misread).
 - **Time renders on the `profile` build** (`assembleProfile`), never the debug build, which is
   about 100 times slower at pixel loops. Both log `LeviniumRender` lines.
 - **Test screenshots stay out of git.** `test-shots/` is gitignored because device screenshots
@@ -56,3 +59,7 @@ For large-photo tests, generate a synthetic image on the PC and push it to
 `/sdcard/Pictures/LeviniumTest/` (then a `MEDIA_SCANNER_SCAN_FILE` broadcast gives it an id).
 Never open the user's own photos. Delete the test image and its saved copy afterwards.
 `adb shell input` has no multi-touch, so pinch zoom can only be tried by hand.
+
+To test process death: edit, press Home, `adb shell am kill com.levinium.photoeditor.debug`, then
+reopen it from Recents (`input keyevent KEYCODE_APP_SWITCH`, tap the card). Session files are in
+`adb shell run-as com.levinium.photoeditor.debug ls no_backup/sessions`.

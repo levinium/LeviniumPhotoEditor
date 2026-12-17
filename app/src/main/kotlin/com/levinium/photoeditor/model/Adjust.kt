@@ -1,5 +1,7 @@
 package com.levinium.photoeditor.model
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -15,6 +17,7 @@ enum class AdjustParam(val label: String) {
     VIGNETTE("Vignette"),
 }
 
+@Serializable
 data class Adjustments(val values: Map<AdjustParam, Float> = emptyMap()) {
     operator fun get(p: AdjustParam): Float = values[p] ?: 0f
 
@@ -64,6 +67,8 @@ enum class Filter(val label: String, val base: Adjustments, val sepia: Float = 0
  * The colour step of the edit. At most one is in effect; the editor replaces it in place.
  * It applies to the photo itself, before any annotation is drawn.
  */
+@Serializable
+@SerialName(OpNames.ADJUST)
 data class AdjustOp(
     override val id: Long,
     val filter: Filter = Filter.NONE,
