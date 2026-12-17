@@ -1,14 +1,18 @@
 package com.levinium.photoeditor.ui
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -25,21 +29,28 @@ import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.BorderColor
+import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.PhotoFilter
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Rotate90DegreesCw
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -47,26 +58,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.levinium.photoeditor.EditorViewModel
 import com.levinium.photoeditor.PALETTE
 import com.levinium.photoeditor.SystemBarSizes
 import com.levinium.photoeditor.Tool
+import com.levinium.photoeditor.model.AdjustOp
+import com.levinium.photoeditor.model.AdjustParam
 import com.levinium.photoeditor.model.DrawOp
+import com.levinium.photoeditor.model.Filter
 import com.levinium.photoeditor.model.GeometryOp
 import com.levinium.photoeditor.model.RegionMode
 import com.levinium.photoeditor.model.RegionOp
 import com.levinium.photoeditor.model.TextOp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 private data class ToolDef(val tool: Tool, val label: String, val icon: ImageVector)
 
 private val TOOLS = listOf(
     ToolDef(Tool.CROP, "Crop", Icons.Filled.Crop),
     ToolDef(Tool.ROTATE, "Rotate", Icons.Filled.Rotate90DegreesCw),
+    ToolDef(Tool.ADJUST, "Adjust", Icons.Filled.Tune),
+    ToolDef(Tool.FILTERS, "Filters", Icons.Filled.PhotoFilter),
     ToolDef(Tool.SELECT, "Select", Icons.Filled.TouchApp),
     ToolDef(Tool.PEN, "Pen", Icons.Filled.Draw),
     ToolDef(Tool.HIGHLIGHTER, "Highlight", Icons.Filled.BorderColor),
@@ -125,6 +145,8 @@ fun ToolOptions(vm: EditorViewModel, bars: SystemBarSizes, modifier: Modifier = 
         when (vm.tool) {
             Tool.CROP -> OptionRow { CropOptions(vm, bars) }
             Tool.ROTATE -> OptionRow { RotateOptions(vm) }
+            Tool.ADJUST -> AdjustOptions(colorPanel(vm))
+            Tool.FILTERS -> FilterOptions(colorPanel(vm), vm.filterThumbs)
             Tool.SELECT -> OptionRow { SelectOptions(vm) }
             Tool.BLUR -> OptionRow { RegionModeChoice(vm.regionMode) { vm.regionMode = it } }
             else -> {
@@ -276,5 +298,185 @@ private fun RegionModeChoice(mode: RegionMode, onPick: (RegionMode) -> Unit) {
                 modifier = Modifier.height(48.dp),
             ) { Text(if (m == RegionMode.BLUR) "Blur" else "Pixelate") }
         }
+    }
+}
+
+/** What the Adjust and Filters panels show and do, hoisted out of the ViewModel. */
+private class ColorPanel(
+    val op: AdjustOp,
+    val param: AdjustParam,
+    val compare: Boolean,
+    val onParam: (AdjustParam) -> Unit,
+    /** Shows an edit; with `commit` true it also becomes an undo step. */
+    val onEdit: (op: AdjustOp, commit: Boolean) -> Unit,
+    /** Turns the edit shown while a slider moved into an undo step. */
+    val onCommit: () -> Unit,
+    val onCompare: (Boolean) -> Unit,
+)
+
+private fun colorPanel(vm: EditorViewModel) = ColorPanel(
+    op = vm.adjustOp,
+    param = vm.adjustParam,
+    compare = vm.compare,
+    onParam = { vm.adjustParam = it },
+    onEdit = { op, commit -> if (commit) vm.setColor(op) else vm.previewColor(op) },
+    onCommit = vm::commitColor,
+    onCompare = { vm.compare = it },
+)
+
+@Composable
+private fun AdjustOptions(panel: ColorPanel) {
+    val op = panel.op
+    val effective = op.effective()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OptionRow {
+            AdjustParam.entries.forEach { p ->
+                FilterChip(
+                    selected = panel.param == p,
+                    onClick = { panel.onParam(p) },
+                    label = { Text(p.label) },
+                    // A dot marks the sliders that are not at zero.
+                    leadingIcon = if (effective[p] != 0f) {
+                        { Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.height(44.dp),
+                )
+            }
+        }
+        val param = panel.param
+        ValueSlider(
+            label = param.label,
+            value = op.adjust[param],
+            range = -1f..1f,
+            onChange = { panel.onEdit(op.copy(adjust = op.adjust.with(param, it)), false) },
+            onDone = panel.onCommit,
+            onReset = { panel.onEdit(op.copy(adjust = op.adjust.with(param, 0f)), true) },
+            compare = panel.compare,
+            onCompare = panel.onCompare,
+        )
+    }
+}
+
+@Composable
+private fun FilterOptions(panel: ColorPanel, thumbs: Map<Filter, Bitmap>) {
+    val op = panel.op
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OptionRow {
+            Filter.entries.forEach { f ->
+                FilterTile(f, thumbs[f], op.filter == f) {
+                    panel.onEdit(op.copy(filter = f, strength = 1f), true)
+                }
+            }
+        }
+        if (op.filter != Filter.NONE) {
+            ValueSlider(
+                label = "Strength",
+                value = op.strength,
+                range = 0f..1f,
+                onChange = { panel.onEdit(op.copy(strength = it), false) },
+                onDone = panel.onCommit,
+                onReset = { panel.onEdit(op.copy(strength = 1f), true) },
+                compare = panel.compare,
+                onCompare = panel.onCompare,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilterTile(filter: Filter, thumb: Bitmap?, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .width(76.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(4.dp)
+            .testTag("filter-${filter.name.lowercase()}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (thumb != null) {
+                Image(
+                    thumb.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        Text(filter.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+}
+
+/** A labelled slider shown as -100..100 (or 0..100), with Reset and a hold-to-compare button. */
+@Composable
+private fun ValueSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
+    onDone: () -> Unit,
+    onReset: () -> Unit,
+    compare: Boolean,
+    onCompare: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            "$label ${(value * 100).roundToInt()}",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.width(112.dp),
+        )
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            onValueChangeFinished = onDone,
+            valueRange = range,
+            modifier = Modifier.weight(1f).testTag("value-slider"),
+        )
+        IconButton(onClick = onReset, enabled = value != if (range.start < 0f) 0f else 1f) {
+            Icon(Icons.Filled.RestartAlt, contentDescription = "Reset $label")
+        }
+        BeforeButton(compare, onCompare)
+    }
+}
+
+/** Shows the photo without colour changes while held. */
+@Composable
+private fun BeforeButton(compare: Boolean, onCompare: (Boolean) -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(
+                if (compare) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+            )
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    onCompare(true)
+                    tryAwaitRelease()
+                    onCompare(false)
+                })
+            }
+            .testTag("compare"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.Compare,
+            contentDescription = "Hold to see the original",
+            tint = if (compare) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+        )
     }
 }

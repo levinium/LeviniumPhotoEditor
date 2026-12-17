@@ -16,6 +16,10 @@ facts that a new session on any computer needs on top of it.
 - **Detekt baseline** (`app/detekt-baseline.xml`) holds the issues of the MVP, mostly MagicNumber.
   New code should not add to it.
 - **Commits** are authored as the repo-local `levinium` identity. No AI co-author trailer.
+- **Colour work is one `AdjustOp`**, applied before annotations. Keep its maths in `ColorMath`
+  (no Android types) so `ColorMathTest` can cover it.
+- **Time renders on the `profile` build** (`assembleProfile`), never the debug build, which is
+  about 100 times slower at pixel loops. Both log `LeviniumRender` lines.
 - **Test screenshots stay out of git.** `test-shots/` is gitignored because device screenshots
   show personal data (calendar, notifications).
 
@@ -26,12 +30,19 @@ image filled the view to its edge. Keep `IMAGE_MARGIN` (32 dp) and `TOUCH_SLOP` 
 `ui/EditorCanvas.kt`, and keep `CropMath.hit` taking the edge for touches that start outside the
 frame. `CropMathTest` covers on-edge, just above, just below and far below.
 
+## Building inside OneDrive
+
+This checkout lives in OneDrive on the main computer. OneDrive offloads and locks files in
+`build/`, which breaks Gradle, so `local.properties` there sets `build.root` to a `.build` folder in
+the user's home folder, and APKs land in `<build.root>/LeviniumPhotoEditor/app/outputs/apk/`.
+Check `local.properties` for the line; without it, APKs are in `app/build/outputs/apk/` as usual.
+
 ## Testing on the phone
 
 Test device: Pixel 10 Pro XL on GrapheneOS, 1080 x 2404, 3-button navigation, over adb.
 
 ```sh
-adb install -r app/build/outputs/apk/debug/levinium-photo-editor-*-debug.apk
+adb install -r <build dir>/outputs/apk/debug/levinium-photo-editor-*-debug.apk
 # open an image from MediaStore by id, as the screenshot Edit button does
 adb shell am start -a android.intent.action.EDIT -d content://media/external/images/media/<id> \
   -t image/png --grant-read-uri-permission -n com.levinium.photoeditor.debug/com.levinium.photoeditor.EditorActivity
@@ -40,3 +51,8 @@ adb shell input swipe 700 1885 700 1600 500   # drag starting just below the bot
 
 Wait for the editor to be the resumed activity (`dumpsys activity activities | grep topResumed`)
 before sending taps, or they land on the launcher or the notification shade.
+
+For large-photo tests, generate a synthetic image on the PC and push it to
+`/sdcard/Pictures/LeviniumTest/` (then a `MEDIA_SCANNER_SCAN_FILE` broadcast gives it an id).
+Never open the user's own photos. Delete the test image and its saved copy afterwards.
+`adb shell input` has no multi-touch, so pinch zoom can only be tried by hand.

@@ -31,6 +31,7 @@ android {
         targetSdk = project.libs.versions.app.build.targetSDK.get().toInt()
         versionName = leviniumVersionName
         versionCode = leviniumVersionCode
+        buildConfigField("boolean", "LOG_RENDER_TIMES", "false")
     }
 
     signingConfigs {
@@ -52,6 +53,18 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField("boolean", "LOG_RENDER_TIMES", "true")
+        }
+        // Release code paths (not debuggable, so ART compiles them fully) signed with the debug key,
+        // for measuring speed on a device. Installs next to the debug build.
+        register("profile") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".profile"
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "LOG_RENDER_TIMES", "true")
         }
         release {
             isMinifyEnabled = true

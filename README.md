@@ -26,6 +26,15 @@ No Google Play Services, no network permission, no ads, no analytics.
   with the image.
 - **Annotations:** pen, highlighter, box, arrow and text, in eight colours and three widths.
 - **Redaction:** blur or pixelate a rectangle.
+- **Adjust:** brightness, contrast, highlights, shadows, saturation, warmth, tint and vignette,
+  each a slider with its own reset.
+- **Filters:** Warm, Cool, Vivid, B&W, Noir, Sepia, Fade, Vintage and Vignette, shown as live
+  thumbnails of your photo, with a strength slider. Adjustments apply on top of the filter.
+  Hold the compare button to see the original.
+- **Pinch to zoom and pan** for fine work, with a **Fit** button to go back.
+- **Fast on large photos.** The editor works on a preview copy at most 2560 px on the long side,
+  and on a 1280 px copy while a finger is moving a slider or drawing; saving always renders the
+  full-resolution original.
 - **Save as copy** (the default) to `Pictures/Edited`, keeping PNG for PNG and JPEG for JPEG.
   **Overwrite original** sits in the overflow menu behind a confirmation, and asks Android for
   write access when the opening app did not grant it.
@@ -39,6 +48,8 @@ No Google Play Services, no network permission, no ads, no analytics.
    - **Crop:** drag any edge or corner, or drag inside the frame to move it. Use the presets to
      drop the status or navigation bar. **Reset** removes the crop.
    - **Rotate:** rotate and flip buttons. **Reset** undoes all rotation and flipping.
+   - **Adjust:** pick a setting (a dot marks the ones in use) and drag its slider.
+   - **Filters:** tap a thumbnail, then set its strength.
    - **Select:** tap any annotation or blurred area to move it. Drag the corner dots to resize a
      box or blur, or the end dots to re-aim an arrow. Change its colour, edit its text, or
      delete it.
@@ -53,10 +64,20 @@ Requirements: JDK 17 or newer and the Android SDK (API 36).
 
 ```sh
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/levinium-photo-editor-<code>-debug.apk
+./gradlew assembleProfile      # release code, debug-signed, installs as .profile: for timing
 ./gradlew testDebugUnitTest    # unit tests
 ./gradlew detekt               # static analysis (config shared with Levinium Messages)
 adb install -r app/build/outputs/apk/debug/levinium-photo-editor-*-debug.apk
 ```
+
+If the project sits in a synced folder (OneDrive, Dropbox), the sync client locks and offloads
+files in `build/` and Gradle fails with "not a regular file" or "access denied". Add
+`build.root=<a folder outside the sync>` to `local.properties` and all build output goes there
+(`<build.root>/LeviniumPhotoEditor/app/outputs/apk/...`).
+
+Debug builds are debuggable, so Android runs them mostly interpreted: colour adjustments there
+are roughly 100 times slower than in a release build. Judge speed on the `profile` build; debug
+and profile builds log each render's size and time under the `LeviniumRender` tag.
 
 The build follows the Levinium Messages conventions: Kotlin 2.4.10, AGP 9.3.1, compile and
 target SDK 36, min SDK 26, Java 17, a version catalog in `gradle/libs.versions.toml`, and the
@@ -75,6 +96,8 @@ Release builds are signed when a `keystore.properties` file (`keyAlias`, `keyPas
 | Undo/redo | `model/History.kt` |
 | Crop hit-testing and dragging | `model/CropMath.kt` (unit tested) |
 | Rendering, blur, pixelate | `render/Renderer.kt` |
+| Adjustments and filters (model, colour maths) | `model/Adjust.kt` (unit tested) |
+| Applying adjustments to pixels | `render/Adjuster.kt` |
 | Load, save, overwrite, share | `io/ImageIo.kt` |
 | Status and nav bar sizes | `SystemBars.kt` |
 | State and actions | `EditorViewModel.kt` |
@@ -86,17 +109,20 @@ Every coordinate in an operation is in source-bitmap pixels. Rotate and flip ope
 one matrix from source to "oriented" pixels, and the crop is applied last, so rotating after
 annotating keeps everything aligned. The canvas shows the oriented image re-rendered off the
 main thread whenever the operations change; a crop drag only moves the frame, so it never
-re-renders.
+re-renders (unless a vignette, which follows the crop, is on).
+
+Adjustments and filters are one operation, applied to the photo before any annotation, so a
+B&W filter never greys out a red arrow. The tone curve and colour matrix fold into nine
+256-entry tables, so each pixel costs nine table lookups.
 
 ## Roadmap
 
-### Phase 1: MVP (this release)
+### Phase 1: MVP and colour (done)
 
 Everything in *Features* above.
 
 ### Phase 1.x: polish
 
-- Pinch to zoom and pan while editing, for fine work on large photos.
 - Crop aspect-ratio presets (free, original, 1:1, 4:3, 16:9) and straighten.
 - Nav bar preset for landscape screenshots with a side navigation bar.
 - Filled and rounded boxes, ellipses, numbered step markers, text background.

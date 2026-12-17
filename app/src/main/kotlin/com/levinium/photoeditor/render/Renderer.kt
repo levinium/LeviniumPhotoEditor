@@ -7,8 +7,10 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.RectF
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import com.levinium.photoeditor.model.AdjustOp
 import com.levinium.photoeditor.model.ArrowOp
 import com.levinium.photoeditor.model.DrawOp
 import com.levinium.photoeditor.model.Geometry
@@ -34,6 +36,7 @@ private const val ARROW_HEAD_FACTOR = 4.5f
 private const val ARROW_HEAD_MIN = 18f
 private const val PIXELATE_BLOCKS = 60
 private const val BLUR_DOWNSCALE = 8
+private const val MIN_BLOCK = 4
 private const val BLUR_RADIUS = 3
 private const val BLUR_PASSES = 3
 private const val TEXT_SHADOW_RADIUS = 0.08f
@@ -43,21 +46,48 @@ private const val LINE_SPACING = 1.2f
 object Renderer {
 
     /**
-     * The full oriented image with every draw op applied, crop not applied. The editor shows
-     * this and frames the crop on top; export crops it with [export].
+     * The full oriented image with every op applied except the crop. The editor shows this and
+     * frames the crop on top; export crops it with [export].
+     *
+     * [source] is the original bitmap or a copy of it scaled by [scale]; the result is the
+     * oriented image scaled by [scale]. Op coordinates are always full-resolution source pixels.
+     * [vignetteArea] (oriented pixels) frames the vignette, normally the crop. [checkCancelled]
+     * runs between steps and throws to abandon a render nobody wants any more.
      */
-    fun renderOriented(source: Bitmap, ops: List<Op>, geometry: Geometry): Bitmap {
-        val out = createBitmap(geometry.width, geometry.height)
+    fun renderOriented(
+        source: Bitmap,
+        ops: List<Op>,
+        geometry: Geometry,
+        scale: Float = 1f,
+        vignetteArea: R? = null,
+        checkCancelled: () -> Unit = {},
+    ): Bitmap {
+        val out = createBitmap(
+            max(1, (geometry.width * scale).roundToInt()),
+            max(1, (geometry.height * scale).roundToInt()),
+        )
+        // Pixel canvas for region effects; scaled canvas for everything in source coordinates.
+        val pixels = Canvas(out)
         val canvas = Canvas(out)
-        val filter = Paint(Paint.FILTER_BITMAP_FLAG)
+        canvas.scale(scale, scale)
         canvas.save()
         canvas.concat(geometry.matrix)
-        canvas.drawBitmap(source, 0f, 0f, filter)
+        val srcRect = RectF(0f, 0f, geometry.srcWidth.toFloat(), geometry.srcHeight.toFloat())
+        canvas.drawBitmap(source, null, srcRect, Paint(Paint.FILTER_BITMAP_FLAG))
         canvas.restore()
-        val shortSide = min(source.width, source.height)
+        // The colour step applies to the photo, never to annotations drawn on top of it.
+        (ops.lastOrNull { it is AdjustOp } as AdjustOp?)?.let { adjust ->
+            val area = (vignetteArea ?: R(0f, 0f, geometry.width.toFloat(), geometry.height.toFloat())).scaled(scale)
+            Adjuster.apply(out, adjust, area, checkCancelled)
+        }
+        val shortSide = min(geometry.srcWidth, geometry.srcHeight)
         for (op in ops) {
+            checkCancelled()
             when (op) {
-                is RegionOp -> applyRegion(out, canvas, geometry.toOriented(op.rect), op.mode, shortSide)
+                is RegionOp -> {
+                    val rect = geometry.toOriented(op.rect).scaled(scale)
+                    applyRegion(out, pixels, rect, op.mode, shortSide, scale)
+                }
                 is DrawOp -> {
                     canvas.save()
                     canvas.concat(geometry.matrix)
@@ -70,10 +100,12 @@ object Renderer {
         return out
     }
 
+    private fun R.scaled(s: Float) = R(l * s, t * s, r * s, b * s)
+
     fun export(source: Bitmap, ops: List<Op>): Bitmap {
         val geometry = Geometry(source.width, source.height, ops)
-        val full = renderOriented(source, ops, geometry)
         val c = geometry.orientedCrop(ops)
+        val full = renderOriented(source, ops, geometry, 1f, c)
         val l = c.l.roundToInt().coerceIn(0, full.width - 1)
         val t = c.t.roundToInt().coerceIn(0, full.height - 1)
         val w = (c.r.roundToInt() - l).coerceIn(1, full.width - l)
@@ -186,8 +218,11 @@ object Renderer {
     private fun luminance(c: Int) =
         (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) / 255f
 
-    /** Blurs or pixelates [rectO] (oriented pixels) of [out] in place. */
-    private fun applyRegion(out: Bitmap, canvas: Canvas, rectO: R, mode: RegionMode, shortSide: Int) {
+        /**
+     * Blurs or pixelates [rectO] (bitmap pixels) of [out] in place. Block size and blur radius
+     * follow the full-resolution [shortSide] times [scale], so a preview looks like the export.
+     */
+    private fun applyRegion(out: Bitmap, canvas: Canvas, rectO: R, mode: RegionMode, shortSide: Int, scale: Float) {
         val l = rectO.l.roundToInt().coerceIn(0, out.width)
         val t = rectO.t.roundToInt().coerceIn(0, out.height)
         val r = rectO.r.roundToInt().coerceIn(0, out.width)
@@ -198,14 +233,15 @@ object Renderer {
         val patch = Bitmap.createBitmap(out, l, t, w, h)
         val processed = when (mode) {
             RegionMode.PIXELATE -> {
-                val block = max(4, shortSide / PIXELATE_BLOCKS)
+                val block = max(1, (max(MIN_BLOCK, shortSide / PIXELATE_BLOCKS) * scale).roundToInt())
                 val cols = max(1, ceil(w / block.toFloat()).toInt())
                 val rows = max(1, ceil(h / block.toFloat()).toInt())
                 val small = patch.scale(cols, rows, false)
                 small.scale(w, h, false)
             }
             RegionMode.BLUR -> {
-                val small = patch.scale(max(1, w / BLUR_DOWNSCALE), max(1, h / BLUR_DOWNSCALE), true)
+                val factor = max(1, (BLUR_DOWNSCALE * scale).roundToInt())
+                val small = patch.scale(max(1, w / factor), max(1, h / factor), true)
                 boxBlur(small)
                 small.scale(w, h, true)
             }

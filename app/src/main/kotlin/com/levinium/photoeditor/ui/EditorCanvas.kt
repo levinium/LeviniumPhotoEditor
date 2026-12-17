@@ -7,6 +7,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -68,6 +77,9 @@ private val CORNER_LEN = 26.dp
 private val MIN_CROP = 40.dp
 private const val TAP_MOVE_PX = 24f
 private const val SCRIM_ALPHA = 0.6f
+private const val MAX_ZOOM = 10f
+private const val MIN_SHAPE_PX = 6f
+private const val ARROW_MIN_FACTOR = 3
 
 @Composable
 fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
@@ -75,6 +87,11 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     var liveCrop by remember { mutableStateOf<R?>(null) }
     var draft by remember { mutableStateOf<Op?>(null) }
+    val cropMode = vm.tool == Tool.CROP
+    val g0 = rendered?.geometry
+    // Zoom resets when what is framed changes: crop mode shows the whole image, others the crop.
+    var zoom by remember(cropMode, g0?.width, g0?.height) { mutableFloatStateOf(1f) }
+    var pan by remember(cropMode, g0?.width, g0?.height) { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
     val marginPx = with(density) { IMAGE_MARGIN.toPx() }
     val slopPx = with(density) { TOUCH_SLOP.toPx() }
@@ -100,20 +117,45 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
             } else {
                 g.orientedCrop(vm.shownOps)
             }
-            return ViewMap(content, currentSize.width.toFloat(), currentSize.height.toFloat(), marginPx)
+            return ViewMap(content, currentSize.width.toFloat(), currentSize.height.toFloat(), marginPx, zoom, pan)
+        }
+
+        /** Zooms by [factor] about [centroid] and pans by [panBy], keeping the image covering the view. */
+        fun transform(factor: Float, panBy: Offset, centroid: Offset) {
+            val before = mapNow()
+            val anchor = before.toOriented(centroid - panBy)
+            val newZoom = (zoom * factor).coerceIn(1f, MAX_ZOOM)
+            val w = currentSize.width.toFloat()
+            val h = currentSize.height.toFloat()
+            val unpanned = ViewMap(before.content, w, h, marginPx, newZoom)
+            val wanted = centroid - unpanned.toScreen(anchor)
+            zoom = newZoom
+            pan = ViewMap.clampPan(before.content, w, h, marginPx, newZoom, wanted)
         }
 
         val gestures = Modifier.pointerInput(vm.tool) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val map = mapNow()
+                val ctx = GestureCtx()
                 when (vm.tool) {
-                    Tool.CROP -> cropGesture(vm, currentRendered, map, down, slopPx, minCropPx) { liveCrop = it }
+                    Tool.CROP -> cropGesture(ctx, vm, currentRendered, map, down, slopPx, minCropPx) { liveCrop = it }
                     Tool.PEN, Tool.HIGHLIGHTER, Tool.RECT, Tool.ARROW, Tool.BLUR ->
-                        drawGesture(vm, currentRendered, map, down) { draft = it }
-                    Tool.TEXT -> textGesture(vm, currentRendered, map, down, slopPx)
-                    Tool.SELECT -> selectGesture(vm, currentRendered, map, down, slopPx)
-                    Tool.ROTATE -> Unit
+                        drawGesture(ctx, vm, currentRendered, map, down) { draft = it }
+                    Tool.TEXT -> textGesture(ctx, vm, currentRendered, map, down, slopPx)
+                    Tool.SELECT -> selectGesture(ctx, vm, currentRendered, map, down, slopPx)
+                    Tool.ROTATE, Tool.ADJUST, Tool.FILTERS -> Unit
+                }
+                // A tool that ignored the touch still lets a second finger turn it into a pinch.
+                if (!ctx.done) track(ctx, down) {}
+                if (ctx.multi) {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.changes.none { it.pressed }) break
+                        val centroid = event.calculateCentroid(useCurrent = true)
+                        if (centroid.isSpecified) transform(event.calculateZoom(), event.calculatePan(), centroid)
+                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                    }
                 }
             }
         }
@@ -126,7 +168,9 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                 val nc = c.nativeCanvas
                 nc.save()
                 nc.clipRect(imageRect.left, imageRect.top, imageRect.right, imageRect.bottom)
-                nc.drawBitmap(rendered.bitmap, map.orientedMatrix(), Paint(Paint.FILTER_BITMAP_FLAG))
+                // The rendered bitmap is the oriented image at the preview proxy's scale.
+                val toScreen = map.orientedMatrix().apply { preScale(1 / rendered.scale, 1 / rendered.scale) }
+                nc.drawBitmap(rendered.bitmap, toScreen, Paint(Paint.FILTER_BITMAP_FLAG))
                 draft?.let { d ->
                     if (d is DrawOp && d !is RegionOp) {
                         nc.concat(map.sourceMatrix(g))
@@ -146,7 +190,22 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                 else -> Unit
             }
         }
+        if (zoom > 1.01f) {
+            FilledTonalButton(
+                onClick = {
+                    zoom = 1f
+                    pan = Offset.Zero
+                },
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            ) { Text("Fit") }
+        }
     }
+}
+
+/** Per-gesture flags: [done] once the pointer was followed to the end, [multi] if a second finger came. */
+private class GestureCtx {
+    var done = false
+    var multi = false
 }
 
 private fun sourceRectOnScreen(map: ViewMap, g: com.levinium.photoeditor.model.Geometry, r: R): Rect {
@@ -155,11 +214,23 @@ private fun sourceRectOnScreen(map: ViewMap, g: com.levinium.photoeditor.model.G
     return Rect(rf.left, rf.top, rf.right, rf.bottom)
 }
 
-/** Follows the pointer that went down until it lifts, calling [onMove] for each move. */
-private suspend fun AwaitPointerEventScope.track(down: PointerInputChange, onMove: (Offset) -> Unit): Offset {
+/**
+ * Follows the pointer that went down until it lifts, calling [onMove] for each move, and returns
+ * where it lifted. Returns null as soon as a second finger touches: the gesture is a pinch then.
+ */
+private suspend fun AwaitPointerEventScope.track(
+    ctx: GestureCtx,
+    down: PointerInputChange,
+    onMove: (Offset) -> Unit,
+): Offset? {
+    ctx.done = true
     var last = down.position
     while (true) {
         val event = awaitPointerEvent()
+        if (event.changes.count { it.pressed } > 1) {
+            ctx.multi = true
+            return null
+        }
         val change = event.changes.firstOrNull { it.id == down.id } ?: break
         if (!change.pressed) {
             last = change.position
@@ -175,6 +246,7 @@ private suspend fun AwaitPointerEventScope.track(down: PointerInputChange, onMov
 }
 
 private suspend fun AwaitPointerEventScope.cropGesture(
+    ctx: GestureCtx,
     vm: EditorViewModel,
     rendered: Rendered,
     map: ViewMap,
@@ -192,7 +264,7 @@ private suspend fun AwaitPointerEventScope.cropGesture(
     val bounds = R(0f, 0f, g.width.toFloat(), g.height.toFloat())
     val minSize = min(minCropPx / map.scale, min(bounds.width, bounds.height) / 2)
     var latest = start
-    track(down) { pos ->
+    val end = track(ctx, down) { pos ->
         latest = CropMath.drag(
             start, handle,
             (pos.x - down.position.x) / map.scale, (pos.y - down.position.y) / map.scale,
@@ -201,13 +273,14 @@ private suspend fun AwaitPointerEventScope.cropGesture(
         setLive(latest)
     }
     setLive(null)
-    if (latest == start) return
+    if (end == null || latest == start) return
     val full = abs(latest.l) < 0.5f && abs(latest.t) < 0.5f &&
         abs(latest.r - bounds.r) < 0.5f && abs(latest.b - bounds.b) < 0.5f
     vm.setCrop(if (full) null else g.toSource(latest))
 }
 
 private suspend fun AwaitPointerEventScope.drawGesture(
+    ctx: GestureCtx,
     vm: EditorViewModel,
     rendered: Rendered,
     map: ViewMap,
@@ -235,35 +308,37 @@ private suspend fun AwaitPointerEventScope.drawGesture(
     down.consume()
     var end = start
     setDraft(build(start))
-    track(down) { pos ->
+    val lifted = track(ctx, down) { pos ->
         end = src(pos)
         val last = points.last()
         if (hypot(end.x - last.x, end.y - last.y) * map.scale > 2f) points.add(end)
         setDraft(build(end))
     }
     setDraft(null)
+    if (lifted == null) return
     val op = build(end)
-    val minLen = 6f / map.scale
-    val valid = when (op) {
-        is StrokeOp -> true
-        is RectOp -> op.rect.width > minLen && op.rect.height > minLen
-        is RegionOp -> op.rect.width > minLen && op.rect.height > minLen
-        is ArrowOp -> hypot(op.to.x - op.from.x, op.to.y - op.from.y) > minLen * 3
-        else -> false
-    }
-    if (!valid) return
-    vm.add(
-        when (op) {
-            is StrokeOp -> op.copy(id = vm.newId())
-            is RectOp -> op.copy(id = vm.newId())
-            is ArrowOp -> op.copy(id = vm.newId())
-            is RegionOp -> op.copy(id = vm.newId())
-            else -> op
-        },
-    )
+    if (isBigEnough(op, MIN_SHAPE_PX / map.scale)) vm.add(withId(op, vm.newId()))
+}
+
+/** Drops accidental taps: shapes need some size, arrows some length. */
+private fun isBigEnough(op: Op, minLen: Float): Boolean = when (op) {
+    is StrokeOp -> true
+    is RectOp -> op.rect.width > minLen && op.rect.height > minLen
+    is RegionOp -> op.rect.width > minLen && op.rect.height > minLen
+    is ArrowOp -> hypot(op.to.x - op.from.x, op.to.y - op.from.y) > minLen * ARROW_MIN_FACTOR
+    else -> false
+}
+
+private fun withId(op: Op, id: Long): Op = when (op) {
+    is StrokeOp -> op.copy(id = id)
+    is RectOp -> op.copy(id = id)
+    is ArrowOp -> op.copy(id = id)
+    is RegionOp -> op.copy(id = id)
+    else -> op
 }
 
 private suspend fun AwaitPointerEventScope.textGesture(
+    ctx: GestureCtx,
     vm: EditorViewModel,
     rendered: Rendered,
     map: ViewMap,
@@ -271,7 +346,7 @@ private suspend fun AwaitPointerEventScope.textGesture(
     slop: Float,
 ) {
     down.consume()
-    val up = track(down) {}
+    val up = track(ctx, down) {} ?: return
     if (hypot(up.x - down.position.x, up.y - down.position.y) > TAP_MOVE_PX) return
     val g = rendered.geometry
     val p = g.toSource(map.toOriented(up))
@@ -286,6 +361,7 @@ private suspend fun AwaitPointerEventScope.textGesture(
 private enum class Grab { MOVE, CORNER0, CORNER1, CORNER2, CORNER3, ARROW_FROM, ARROW_TO }
 
 private suspend fun AwaitPointerEventScope.selectGesture(
+    ctx: GestureCtx,
     vm: EditorViewModel,
     rendered: Rendered,
     map: ViewMap,
@@ -307,7 +383,7 @@ private suspend fun AwaitPointerEventScope.selectGesture(
     down.consume()
     val base = vm.ops
     var changed: Op = target
-    track(down) { pos ->
+    val lifted = track(ctx, down) { pos ->
         val o0 = map.toOriented(down.position)
         val o1 = map.toOriented(pos)
         changed = when (grab) {
@@ -318,7 +394,7 @@ private suspend fun AwaitPointerEventScope.selectGesture(
         }
         vm.setLive(vm.withReplaced(base, changed))
     }
-    if (changed != target) vm.commit(vm.withReplaced(base, changed)) else vm.setLive(null)
+    if (lifted != null && changed != target) vm.commit(vm.withReplaced(base, changed)) else vm.setLive(null)
 }
 
 /** Corner index in oriented space: 0 top-left, 1 top-right, 2 bottom-right, 3 bottom-left. */
