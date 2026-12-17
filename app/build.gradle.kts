@@ -33,7 +33,12 @@ android {
         versionName = leviniumVersionName
         versionCode = leviniumVersionCode
         buildConfigField("boolean", "LOG_RENDER_TIMES", "false")
+        // Tesseract's native code is about 7.5 MB per ABI: ship phones (64 and 32-bit ARM)
+        // and the x86_64 emulator, not 32-bit x86.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
+    // Tesseract reads its model from a file; stored uncompressed, it copies out quickly.
+    androidResources { noCompress += "traineddata" }
 
     signingConfigs {
         if (keystorePropertiesFile.exists()) {
@@ -56,13 +61,11 @@ android {
             applicationIdSuffix = ".debug"
             buildConfigField("boolean", "LOG_RENDER_TIMES", "true")
         }
-        // Release code paths (not debuggable, so ART compiles them fully) signed with the debug key,
-        // for measuring speed on a device. Installs next to the debug build.
+        // The release build (shrunk by R8, not debuggable) signed with the debug key: for timing
+        // and for checking that shrinking broke nothing. Installs next to the debug build.
         register("profile") {
             initWith(getByName("release"))
             applicationIdSuffix = ".profile"
-            isMinifyEnabled = false
-            isShrinkResources = false
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
             buildConfigField("boolean", "LOG_RENDER_TIMES", "true")
@@ -121,6 +124,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.exifinterface)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.tesseract4android)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

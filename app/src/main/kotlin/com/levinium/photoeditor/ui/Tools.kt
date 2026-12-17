@@ -30,17 +30,22 @@ import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.PhotoFilter
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Rotate90DegreesCw
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -53,6 +58,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +72,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.levinium.photoeditor.EditorViewModel
 import com.levinium.photoeditor.PALETTE
+import com.levinium.photoeditor.ScanState
 import com.levinium.photoeditor.SystemBarSizes
 import com.levinium.photoeditor.Tool
 import com.levinium.photoeditor.model.AdjustOp
@@ -73,6 +80,7 @@ import com.levinium.photoeditor.model.AdjustParam
 import com.levinium.photoeditor.model.DrawOp
 import com.levinium.photoeditor.model.Filter
 import com.levinium.photoeditor.model.GeometryOp
+import com.levinium.photoeditor.model.PiiKind
 import com.levinium.photoeditor.model.RegionMode
 import com.levinium.photoeditor.model.RegionOp
 import com.levinium.photoeditor.model.TextOp
@@ -84,6 +92,7 @@ private data class ToolDef(val tool: Tool, val label: String, val icon: ImageVec
 
 private val TOOLS = listOf(
     ToolDef(Tool.CROP, "Crop", Icons.Filled.Crop),
+    ToolDef(Tool.FIND_TEXT, "Find text", Icons.Filled.DocumentScanner),
     ToolDef(Tool.ROTATE, "Rotate", Icons.Filled.Rotate90DegreesCw),
     ToolDef(Tool.ADJUST, "Adjust", Icons.Filled.Tune),
     ToolDef(Tool.FILTERS, "Filters", Icons.Filled.PhotoFilter),
@@ -148,6 +157,11 @@ fun ToolOptions(vm: EditorViewModel, bars: SystemBarSizes, modifier: Modifier = 
             Tool.ADJUST -> AdjustOptions(colorPanel(vm))
             Tool.FILTERS -> FilterOptions(colorPanel(vm), vm.filterThumbs)
             Tool.SELECT -> OptionRow { SelectOptions(vm) }
+            Tool.FIND_TEXT -> FindTextOptions(
+                FindTextUi(vm.scan, vm.piiKinds, vm.foundToHide.size, vm.pickedWords.size),
+                scanKey = vm.image ?: Unit,
+                actions = foundTextActions(vm),
+            )
             Tool.BLUR -> OptionRow { RegionModeChoice(vm.regionMode) { vm.regionMode = it } }
             else -> {
                 // Colours and width on separate rows, so neither scrolls out of sight on a phone.
@@ -170,6 +184,97 @@ private fun OptionRow(content: @Composable () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) { content() }
+}
+
+/** What the Find text panel shows. */
+private class FindTextUi(val scan: ScanState, val kinds: Set<PiiKind>, val foundCount: Int, val pickedCount: Int)
+
+/** [scanKey] changes when the text has to be read again (another image). */
+@Composable
+private fun FindTextOptions(ui: FindTextUi, scanKey: Any, actions: FoundTextActions) {
+    LaunchedEffect(scanKey) { actions.scan() }
+    when (val scan = ui.scan) {
+        ScanState.Idle, ScanState.Running -> OptionRow {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+            Text("Reading text…", style = MaterialTheme.typography.bodyLarge)
+        }
+        is ScanState.Failed -> OptionRow { Text("Could not read text: ${scan.message}") }
+        is ScanState.Done -> if (scan.lines.isEmpty()) {
+            OptionRow { Text("No text found", style = MaterialTheme.typography.bodyLarge) }
+        } else {
+            FoundTextPanel(scan, ui, actions)
+        }
+    }
+}
+
+/** The buttons of the Find text panel, hoisted out of the ViewModel. */
+private class FoundTextActions(
+    val scan: () -> Unit,
+    val toggleKind: (PiiKind) -> Unit,
+    val hideFound: () -> Unit,
+    val hidePicked: () -> Unit,
+    val copy: () -> Unit,
+    val clear: () -> Unit,
+)
+
+private fun foundTextActions(vm: EditorViewModel) = FoundTextActions(
+    scan = vm::startScan,
+    toggleKind = { k -> vm.piiKinds = if (k in vm.piiKinds) vm.piiKinds - k else vm.piiKinds + k },
+    hideFound = vm::hideFound,
+    hidePicked = vm::hidePicked,
+    copy = vm::copyText,
+    clear = vm::clearPicked,
+)
+
+@Composable
+private fun FoundTextPanel(scan: ScanState.Done, ui: FindTextUi, actions: FoundTextActions) {
+    val kinds = ui.kinds
+    val foundCount = ui.foundCount
+    val pickedCount = ui.pickedCount
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val counts = scan.hits.groupingBy { it.kind }.eachCount()
+        OptionRow {
+            if (counts.isEmpty()) {
+                Text("No personal data found. Tap or drag over words to pick them.")
+            }
+            PiiKind.entries.filter { it in counts }.forEach { k ->
+                FilterChip(
+                    selected = k in kinds,
+                    onClick = { actions.toggleKind(k) },
+                    label = { Text("${k.label} ${counts[k]}") },
+                    modifier = Modifier.height(44.dp),
+                )
+            }
+        }
+        OptionRow {
+            Button(
+                onClick = actions.hideFound,
+                enabled = foundCount > 0,
+                modifier = Modifier.height(52.dp).testTag("hide-found"),
+            ) {
+                Icon(Icons.Filled.Shield, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Hide found ($foundCount)")
+            }
+            FilledTonalButton(
+                onClick = actions.hidePicked,
+                enabled = pickedCount > 0,
+                modifier = Modifier.height(52.dp).testTag("hide-picked"),
+            ) {
+                Icon(Icons.Filled.BlurOn, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Hide picked ($pickedCount)")
+            }
+            FilledTonalButton(onClick = actions.copy, modifier = Modifier.height(52.dp).testTag("copy-text")) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (pickedCount > 0) "Copy picked" else "Copy all text")
+            }
+            OutlinedButton(onClick = actions.clear, enabled = pickedCount > 0, modifier = Modifier.height(52.dp)) {
+                Text("Clear picks")
+            }
+        }
+    }
 }
 
 @Composable
@@ -296,7 +401,7 @@ private fun RegionModeChoice(mode: RegionMode, onPick: (RegionMode) -> Unit) {
                 onClick = { onPick(m) },
                 shape = SegmentedButtonDefaults.itemShape(i, RegionMode.entries.size),
                 modifier = Modifier.height(48.dp),
-            ) { Text(if (m == RegionMode.BLUR) "Blur" else "Pixelate") }
+            ) { Text(m.label) }
         }
     }
 }

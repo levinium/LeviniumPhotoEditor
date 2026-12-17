@@ -27,7 +27,12 @@ No Google Play Services, no network permission, no ads, no analytics.
 - **Rotate and flip** (left, right, horizontal, vertical). The crop and every annotation turn
   with the image.
 - **Annotations:** pen, highlighter, box, arrow and text, in eight colours and three widths.
-- **Redaction:** blur or pixelate a rectangle.
+- **Redaction:** cover a rectangle with a solid box, or blur or pixelate it. Only the box is
+  safe for text: software exists that partly recovers pixelated or blurred text from screenshots.
+- **Find text** (on-device text recognition): reads the text in the image without any network,
+  finds emails, phone numbers, card numbers (checked with the Luhn digit), SSNs, IBANs and long
+  account numbers, and covers them all with one tap. Tap or drag over any words to pick them,
+  then hide them or copy their text.
 - **Adjust:** brightness, contrast, highlights, shadows, saturation, warmth, tint and vignette,
   each a slider with its own reset.
 - **Filters:** Warm, Cool, Vivid, B&W, Noir, Sepia, Fade, Vintage and Vignette, shown as live
@@ -57,7 +62,10 @@ No Google Play Services, no network permission, no ads, no analytics.
      delete it.
    - **Pen, Highlight, Box, Arrow:** drag on the image.
    - **Text:** tap where the text should start. Tap an existing text to edit it.
-   - **Blur:** drag a rectangle; choose Blur or Pixelate first.
+   - **Find text:** the text is read when you open the tool (about half a second for a
+     screenshot). Found personal data is outlined in red; the chips choose which kinds
+     **Hide found** covers. Tap or drag over words to pick them for **Hide picked** or **Copy**.
+   - **Blur:** drag a rectangle; choose Blur, Pixelate or Box first.
 4. Tap **Save**, or **Share**.
 
 ## Building
@@ -66,7 +74,7 @@ Requirements: JDK 17 or newer and the Android SDK (API 36).
 
 ```sh
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/levinium-photo-editor-<code>-debug.apk
-./gradlew assembleProfile      # release code, debug-signed, installs as .profile: for timing
+./gradlew assembleProfile      # the release build (R8-shrunk), debug-signed, as .profile
 ./gradlew testDebugUnitTest    # unit tests
 ./gradlew detekt               # static analysis (config shared with Levinium Messages)
 adb install -r app/build/outputs/apk/debug/levinium-photo-editor-*-debug.apk
@@ -107,6 +115,8 @@ Release builds are signed when a `keystore.properties` file (`keyAlias`, `keyPas
 | Canvas, gestures, overlays | `ui/EditorCanvas.kt`, `ui/ViewMap.kt` |
 | Top bar, dialogs | `ui/EditorScreen.kt` |
 | Tool bar and tool options | `ui/Tools.kt` |
+| Text recognition (Tesseract) | `ocr/TextScanner.kt` |
+| Finding personal data in text | `model/TextScan.kt` (unit tested) |
 
 Every coordinate in an operation is in source-bitmap pixels. Rotate and flip operations build
 one matrix from source to "oriented" pixels, and the crop is applied last, so rotating after
@@ -119,6 +129,11 @@ what was last saved, and the tool) as a small JSON file in no-backup storage; op
 between states are stored once. A process started again by Android reads it back, decodes the
 image again and carries on. Leaving the editor deletes the file, and files older than a week
 are cleared. A photo-picker image keeps its read grant until then, so it can be reopened.
+
+Find text runs Tesseract on the preview copy as captured. Tesseract reads only upright text,
+so when that reading is unsure it tries the other three quarter turns and keeps the one with
+the most confident letters. Word boxes are kept in source pixels, so the user's own rotating
+and cropping need no new scan. Hiding adds ordinary redaction areas, which stay editable.
 
 Adjustments and filters are one operation, applied to the photo before any annotation, so a
 B&W filter never greys out a red arrow. The tone curve and colour matrix fold into nine
@@ -137,14 +152,14 @@ Everything in *Features* above.
 - Filled and rounded boxes, ellipses, numbered step markers, text background.
 - Translations, a proper launcher icon and store listing (F-Droid).
 
-### Phase 2: on-device AI (not implemented)
+### Phase 2: on-device AI
 
 All of these must run fully on the device with free, open models: no network, no Google Play
 Services, no ML Kit.
 
-- **OCR copy text:** select text in an image and copy it.
-- **Auto-redact PII:** find emails, phone numbers, card and account numbers, addresses and
-  similar, and propose pixelate regions for them, which stay editable like any other operation.
+- **Text recognition and auto-redact:** done (Find text).
+- **More of it:** names and street addresses, more languages than English, and a stronger
+  recogniser for camera photos (PaddleOCR on ONNX Runtime).
 - **Face blur:** detect faces and propose blur regions.
 - **Object eraser:** paint over an object and fill the area in from its surroundings
   (inpainting).
@@ -155,3 +170,8 @@ Services, no ML Kit.
 ## Licence
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
+
+Third-party parts, all Apache-2.0: [Tesseract](https://github.com/tesseract-ocr/tesseract) through
+[Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android), the English model from
+[tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) (`app/src/main/assets/tessdata`),
+and [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization).

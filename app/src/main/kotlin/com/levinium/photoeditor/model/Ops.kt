@@ -21,6 +21,7 @@ data class R(val l: Float, val t: Float, val r: Float, val b: Float) {
     fun contains(p: P) = p.x in l..r && p.y in t..b
     fun inflate(d: Float) = R(l - d, t - d, r + d, b + d)
     fun offset(d: P) = R(l + d.x, t + d.y, r + d.x, b + d.y)
+    fun divided(s: Float) = R(l / s, t / s, r / s, b / s)
 
     companion object {
         fun of(a: P, b: P) = R(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
@@ -28,7 +29,12 @@ data class R(val l: Float, val t: Float, val r: Float, val b: Float) {
 }
 
 enum class StrokeKind { PEN, HIGHLIGHTER }
-enum class RegionMode { BLUR, PIXELATE }
+/**
+ * How a redaction area hides what is under it. [BOX] is the only one that cannot be partly
+ * undone by software that guesses text from pixelated or blurred screenshots.
+ * The names are stored in saved sessions: add, never rename.
+ */
+enum class RegionMode(val label: String) { BLUR("Blur"), PIXELATE("Pixelate"), BOX("Box") }
 
 /**
  * One step of the edit. The document is the original bitmap plus an ordered list of these.

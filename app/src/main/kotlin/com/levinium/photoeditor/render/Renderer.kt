@@ -23,7 +23,6 @@ import com.levinium.photoeditor.model.StrokeKind
 import com.levinium.photoeditor.model.StrokeOp
 import com.levinium.photoeditor.model.TextOp
 import kotlin.math.atan2
-import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -37,6 +36,10 @@ private const val ARROW_HEAD_MIN = 18f
 private const val PIXELATE_BLOCKS = 60
 private const val BLUR_DOWNSCALE = 8
 private const val MIN_BLOCK = 4
+private const val ALPHA_SHIFT = 24
+private const val RED_SHIFT = 16
+private const val GREEN_SHIFT = 8
+private const val BYTE = 0xFF
 private const val BLUR_RADIUS = 3
 private const val BLUR_PASSES = 3
 private const val TEXT_SHADOW_RADIUS = 0.08f
@@ -230,14 +233,16 @@ object Renderer {
         val w = r - l
         val h = b - t
         if (w < 2 || h < 2) return
+        if (mode == RegionMode.BOX) {
+            canvas.drawRect(l.toFloat(), t.toFloat(), r.toFloat(), b.toFloat(), Paint().apply { color = Color.BLACK })
+            return
+        }
         val patch = Bitmap.createBitmap(out, l, t, w, h)
         val processed = when (mode) {
+            RegionMode.BOX -> return
             RegionMode.PIXELATE -> {
                 val block = max(1, (max(MIN_BLOCK, shortSide / PIXELATE_BLOCKS) * scale).roundToInt())
-                val cols = max(1, ceil(w / block.toFloat()).toInt())
-                val rows = max(1, ceil(h / block.toFloat()).toInt())
-                val small = patch.scale(cols, rows, false)
-                small.scale(w, h, false)
+                patch.copy(Bitmap.Config.ARGB_8888, true).also { pixelate(it, block) }
             }
             RegionMode.BLUR -> {
                 val factor = max(1, (BLUR_DOWNSCALE * scale).roundToInt())
@@ -247,6 +252,40 @@ object Renderer {
             }
         }
         canvas.drawBitmap(processed, null, Rect(l, t, r, b), null)
+    }
+
+    /** Replaces each [block] x [block] square of [bmp] with its average colour, in place. */
+    private fun pixelate(bmp: Bitmap, block: Int) {
+        val w = bmp.width
+        val h = bmp.height
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        for (by in 0 until h step block) {
+            for (bx in 0 until w step block) {
+                fillBlockAverage(px, w, bx, by, min(bx + block, w), min(by + block, h))
+            }
+        }
+        bmp.setPixels(px, 0, w, 0, 0, w, h)
+    }
+
+    private fun fillBlockAverage(px: IntArray, stride: Int, x0: Int, y0: Int, x1: Int, y1: Int) {
+        var a = 0L
+        var r = 0L
+        var g = 0L
+        var b = 0L
+        for (y in y0 until y1) {
+            for (x in x0 until x1) {
+                val c = px[y * stride + x]
+                a += c ushr ALPHA_SHIFT
+                r += (c shr RED_SHIFT) and BYTE
+                g += (c shr GREEN_SHIFT) and BYTE
+                b += c and BYTE
+            }
+        }
+        val n = (x1 - x0) * (y1 - y0)
+        val avg = ((a / n).toInt() shl ALPHA_SHIFT) or ((r / n).toInt() shl RED_SHIFT) or
+            ((g / n).toInt() shl GREEN_SHIFT) or (b / n).toInt()
+        for (y in y0 until y1) px.fill(avg, y * stride + x0, y * stride + x1)
     }
 
     /** In-place separable box blur, several passes, which approximates a Gaussian. */

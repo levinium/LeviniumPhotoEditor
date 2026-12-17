@@ -52,6 +52,7 @@ import com.levinium.photoeditor.model.ArrowOp
 import com.levinium.photoeditor.model.CropMath
 import com.levinium.photoeditor.model.DrawOp
 import com.levinium.photoeditor.model.Op
+import com.levinium.photoeditor.model.OcrWord
 import com.levinium.photoeditor.model.P
 import com.levinium.photoeditor.model.R
 import com.levinium.photoeditor.model.RectOp
@@ -144,6 +145,7 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                         drawGesture(ctx, vm, currentRendered, map, down) { draft = it }
                     Tool.TEXT -> textGesture(ctx, vm, currentRendered, map, down, slopPx)
                     Tool.SELECT -> selectGesture(ctx, vm, currentRendered, map, down, slopPx)
+                    Tool.FIND_TEXT -> pickWordsGesture(ctx, vm, currentRendered, map, down, slopPx)
                     Tool.ROTATE, Tool.ADJUST, Tool.FILTERS -> Unit
                 }
                 // A tool that ignored the touch still lets a second finger turn it into a pinch.
@@ -187,6 +189,7 @@ fun EditorCanvas(vm: EditorViewModel, modifier: Modifier = Modifier) {
                 }
                 Tool.SELECT -> vm.shownOps.firstOrNull { it.id == vm.selectedId }
                     ?.let { drawSelection(map, rendered, it) }
+                Tool.FIND_TEXT -> drawFoundText(map, rendered, vm)
                 else -> Unit
             }
         }
@@ -355,6 +358,67 @@ private suspend fun AwaitPointerEventScope.textGesture(
         vm.textDraft = TextDraft(hit.at, hit.lin, hit.text, hit.id)
     } else {
         vm.textDraft = TextDraft(p, g.inverseLinear())
+    }
+}
+
+/**
+ * Find text: a tap on a word picks it or lets it go; a drag picks (or lets go) every word it
+ * passes over. A touch away from any word is left to pinch and pan.
+ */
+private suspend fun AwaitPointerEventScope.pickWordsGesture(
+    ctx: GestureCtx,
+    vm: EditorViewModel,
+    rendered: Rendered,
+    map: ViewMap,
+    down: PointerInputChange,
+    slop: Float,
+) {
+    val words = vm.scanWords
+    if (words.isEmpty()) return
+    val g = rendered.geometry
+    val tol = slop / 3 / map.scale
+    fun wordAt(pos: Offset): OcrWord? {
+        val p = g.toSource(map.toOriented(pos))
+        // Inside a word, or else the nearest word within reach of a fingertip.
+        return words.firstOrNull { it.rect.contains(p) }
+            ?: words.minByOrNull { distToRect(p, it.rect) }?.takeIf { distToRect(p, it.rect) <= tol }
+    }
+    val first = wordAt(down.position) ?: return
+    down.consume()
+    val on = first !in vm.pickedWords
+    vm.pickWords(listOf(first), on)
+    track(ctx, down) { pos -> wordAt(pos)?.let { vm.pickWords(listOf(it), on) } }
+}
+
+@Suppress("MagicNumber") // ARGB colours
+private val WORD_OUTLINE = Color(0x9964B5F6)
+
+@Suppress("MagicNumber")
+private val PICKED_FILL = Color(0x664FC3F7)
+
+@Suppress("MagicNumber")
+private val FOUND_FILL = Color(0x55E53935)
+
+@Suppress("MagicNumber")
+private val FOUND_OUTLINE = Color(0xFFE53935)
+
+/** Outlines every word read, fills picked words blue and found personal data red. */
+private fun DrawScope.drawFoundText(map: ViewMap, rendered: Rendered, vm: EditorViewModel) {
+    val g = rendered.geometry
+    val thin = 1.dp.toPx()
+    for (w in vm.scanWords) {
+        if (vm.isHidden(w.rect)) continue
+        val r = sourceRectOnScreen(map, g, w.rect)
+        if (w in vm.pickedWords) {
+            drawRect(PICKED_FILL, r.topLeft, r.size)
+        } else {
+            drawRect(WORD_OUTLINE, r.topLeft, r.size, style = Stroke(thin))
+        }
+    }
+    for (area in vm.foundToHide) {
+        val r = sourceRectOnScreen(map, g, area)
+        drawRect(FOUND_FILL, r.topLeft, r.size)
+        drawRect(FOUND_OUTLINE, r.topLeft, r.size, style = Stroke(2 * thin))
     }
 }
 

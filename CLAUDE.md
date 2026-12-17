@@ -22,7 +22,17 @@ facts that a new session on any computer needs on top of it.
   (`model/Session.kt`). Never rename those; for an incompatible change, raise `Session.VERSION`
   (old files are then ignored, not misread).
 - **Time renders on the `profile` build** (`assembleProfile`), never the debug build, which is
-  about 100 times slower at pixel loops. Both log `LeviniumRender` lines.
+  about 100 times slower at pixel loops. Both log `LeviniumRender` lines. `profile` is the
+  R8-shrunk release build signed with the debug key: run it before a release to catch
+  shrinking breaking JNI (Tesseract) or serialization.
+- **Auto-hide uses `RegionMode.BOX`**, never pixelate or blur: those can be partly reversed
+  (Depix and similar). Pixelate averages each block; it must never go back to sampling.
+- **Tesseract comes from JitPack**, limited in `settings.gradle.kts` to its one group. Nothing
+  else may come from JitPack. The English model is `assets/tessdata/eng.traineddata` from
+  tessdata_fast, stored uncompressed (`noCompress`) and copied to `no_backup/ocr` on first use.
+- **Find text scans the image as captured**, not as the user rotated it, and tries other
+  quarter turns only when unsure (`SURE_CONFIDENCE`, `SURE_SCORE` in `EditorViewModel.kt`,
+  tuned on the phone: upright text scored ~198 at 94% mean confidence, sideways 0 to 29).
 - **Test screenshots stay out of git.** `test-shots/` is gitignored because device screenshots
   show personal data (calendar, notifications).
 
@@ -59,6 +69,8 @@ For large-photo tests, generate a synthetic image on the PC and push it to
 `/sdcard/Pictures/LeviniumTest/` (then a `MEDIA_SCANNER_SCAN_FILE` broadcast gives it an id).
 Never open the user's own photos. Delete the test image and its saved copy afterwards.
 `adb shell input` has no multi-touch, so pinch zoom can only be tried by hand.
+For Find text, generate a screenshot-sized PNG with made-up personal data (example.com,
+555 numbers, the 4111 1111 1111 1111 test card), never a real screenshot.
 
 To test process death: edit, press Home, `adb shell am kill com.levinium.photoeditor.debug`, then
 reopen it from Recents (`input keyevent KEYCODE_APP_SWITCH`, tap the card). Session files are in

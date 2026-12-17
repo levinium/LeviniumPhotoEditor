@@ -3,6 +3,8 @@ package com.levinium.photoeditor
 import android.Manifest
 import android.app.Application
 import android.app.RecoverableSecurityException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageManager
@@ -34,14 +36,26 @@ import com.levinium.photoeditor.model.FlipOp
 import com.levinium.photoeditor.model.Geometry
 import com.levinium.photoeditor.model.GeometryOp
 import com.levinium.photoeditor.model.History
+import com.levinium.photoeditor.model.OcrLine
+import com.levinium.photoeditor.model.OcrWord
 import com.levinium.photoeditor.model.Op
 import com.levinium.photoeditor.model.P
+import com.levinium.photoeditor.model.PiiFinder
+import com.levinium.photoeditor.model.PiiHit
+import com.levinium.photoeditor.model.PiiKind
 import com.levinium.photoeditor.model.R
 import com.levinium.photoeditor.model.RegionMode
+import com.levinium.photoeditor.model.RegionOp
 import com.levinium.photoeditor.model.RotateOp
 import com.levinium.photoeditor.model.Session
+import com.levinium.photoeditor.model.union
+import com.levinium.photoeditor.ocr.TextScanResult
+import com.levinium.photoeditor.ocr.TextScanner
 import com.levinium.photoeditor.render.Renderer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
@@ -53,7 +67,15 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-enum class Tool { CROP, ROTATE, ADJUST, FILTERS, SELECT, PEN, HIGHLIGHTER, RECT, ARROW, TEXT, BLUR }
+enum class Tool { CROP, FIND_TEXT, ROTATE, ADJUST, FILTERS, SELECT, PEN, HIGHLIGHTER, RECT, ARROW, TEXT, BLUR }
+
+/** Progress of reading the text in the image for the Find text tool. */
+sealed interface ScanState {
+    data object Idle : ScanState
+    data object Running : ScanState
+    data class Done(val lines: List<OcrLine>, val hits: List<PiiHit>) : ScanState
+    data class Failed(val message: String) : ScanState
+}
 
 /**
  * The oriented, annotated image the canvas shows, with the geometry it was rendered for.
@@ -67,6 +89,21 @@ private const val DRAFT_MAX_SIDE = 1280
 private const val THUMB_MAX_SIDE = 240
 private const val LOG_TAG = "LeviniumRender"
 private const val SESSION_KEY = "session"
+
+/** Orientations tried when reading text: as captured, then a quarter turn either way, then upside down. */
+private val SCAN_TURNS: List<List<Op>> = listOf(
+    emptyList(),
+    listOf(RotateOp(0, clockwise = true)),
+    listOf(RotateOp(0, clockwise = false)),
+    listOf(RotateOp(0, clockwise = true), RotateOp(0, clockwise = true)),
+)
+
+/** A reading this confident, with this much text, is taken as upright without trying the others. */
+private const val SURE_CONFIDENCE = 80f
+private const val SURE_SCORE = 20f
+
+/** Pixelated areas reach this far past the text, as a fraction of its height. */
+private const val REDACT_PAD = 0.2f
 
 /** A text being typed: new at [at] with [lin], or an edit of [editingId]. */
 data class TextDraft(val at: P, val lin: List<Float>, val text: String = "", val editingId: Long? = null)
@@ -151,6 +188,154 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
         viewModelScope.launch(Dispatchers.IO) {
             sessions.deleteStale(sessionId) { uri -> releaseReadGrant(uri.toUri()) }
         }
+    }
+
+    // ---- Find text: read text on the device, copy it, hide personal data ----
+
+    private val scanner = TextScanner(app)
+    private var scanJob: Job? = null
+
+    /** The image the current scan was made of. */
+    private var scannedImage: LoadedImage? = null
+
+    var scan by mutableStateOf<ScanState>(ScanState.Idle)
+        private set
+
+    /** Which kinds of personal data "Pixelate found" covers. */
+    var piiKinds by mutableStateOf(PiiKind.entries.toSet())
+
+    /** Words the user tapped or dragged over. */
+    var pickedWords by mutableStateOf<Set<OcrWord>>(emptySet())
+        private set
+
+    val scanWords: List<OcrWord> get() = (scan as? ScanState.Done)?.lines?.flatMap { it.words }.orEmpty()
+
+    /** Areas of found personal data, of the chosen kinds, that are not pixelated or blurred yet. */
+    val foundToHide: List<R>
+        get() {
+            val done = scan as? ScanState.Done ?: return emptyList()
+            return uncovered(done.hits.filter { it.kind in piiKinds }.map { padded(it.rect) })
+        }
+
+    /**
+     * Reads the text in the image, once per image. The recogniser reads only upright text, so
+     * the image is read as captured (upright for any screenshot), and only when that finds next
+     * to nothing in the other three quarter turns, keeping whichever reads the most words.
+     * The user's own rotate and flip do not matter: results are in source pixels.
+     */
+    fun startScan() {
+        val img = image ?: return
+        val src = preview ?: return
+        if (img == scannedImage && scan !is ScanState.Failed) return
+        scanJob?.cancel()
+        scannedImage = img
+        pickedWords = emptySet()
+        scan = ScanState.Running
+        val scale = previewScale
+        scanJob = viewModelScope.launch {
+            scan = try {
+                val started = SystemClock.elapsedRealtime()
+                val lines = withContext(Dispatchers.Default) {
+                    bestReading(src, img.bitmap.width, img.bitmap.height, scale)
+                }
+                if (BuildConfig.LOG_RENDER_TIMES) {
+                    val ms = SystemClock.elapsedRealtime() - started
+                    Log.d(LOG_TAG, "text scan ${lines.sumOf { it.words.size }} words in $ms ms")
+                }
+                ScanState.Done(lines, PiiFinder.find(lines))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ScanState.Failed(e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    private suspend fun bestReading(src: Bitmap, width: Int, height: Int, scale: Float): List<OcrLine> {
+        var best: TextScanResult? = null
+        for (turns in SCAN_TURNS) {
+            currentCoroutineContext().ensureActive()
+            val read = scanTurned(src, width, height, scale, turns)
+            if (BuildConfig.LOG_RENDER_TIMES) {
+                Log.d(LOG_TAG, "text scan turns=${turns.size} score=${read.score} mean=${read.meanConfidence}")
+            }
+            if (best == null || read.score > best.score) best = read
+            if (read.meanConfidence >= SURE_CONFIDENCE && read.score >= SURE_SCORE) break
+        }
+        return best?.lines.orEmpty()
+    }
+
+    private fun scanTurned(src: Bitmap, width: Int, height: Int, scale: Float, turns: List<Op>): TextScanResult {
+        val g = Geometry(width, height, turns)
+        val upright = Renderer.renderOriented(src, turns, g, scale)
+        val read = scanner.scan(upright)
+        val lines = read.lines
+            .sortedWith(compareBy({ it.words.first().rect.t }, { it.words.first().rect.l }))
+            .map { line -> OcrLine(line.words.map { w -> w.copy(rect = g.toSource(w.rect.divided(scale))) }) }
+        return TextScanResult(lines, read.score, read.meanConfidence)
+    }
+
+    /** Adds [words] to the picked words, or takes them out when [on] is false. */
+    fun pickWords(words: Collection<OcrWord>, on: Boolean) {
+        pickedWords = if (on) pickedWords + words else pickedWords - words.toSet()
+    }
+
+    fun clearPicked() {
+        pickedWords = emptySet()
+    }
+
+    fun hideFound() = hide(foundToHide)
+
+    /** Pixelates the picked words: one area per run of neighbouring picked words on a line. */
+    fun hidePicked() {
+        val done = scan as? ScanState.Done ?: return
+        hide(uncovered(done.lines.flatMap(::pickedRuns).map(::padded)))
+        pickedWords = emptySet()
+    }
+
+    private fun pickedRuns(line: OcrLine): List<R> {
+        val runs = ArrayList<R>()
+        var run: R? = null
+        for (w in line.words) {
+            if (w in pickedWords) {
+                run = run?.let { union(it, w.rect) } ?: w.rect
+            } else {
+                run?.let(runs::add)
+                run = null
+            }
+        }
+        run?.let(runs::add)
+        return runs
+    }
+
+    private fun hide(areas: List<R>) {
+        if (areas.isEmpty()) return
+        // A solid box: pixelated or blurred text can be partly recovered by guessing software.
+        commit(ops + areas.map { RegionOp(newId(), it, RegionMode.BOX) })
+        message = if (areas.size == 1) "Hid 1 area" else "Hid ${areas.size} areas"
+    }
+
+    private fun padded(r: R): R = r.inflate(min(r.width, r.height) * REDACT_PAD)
+
+    private fun uncovered(areas: List<R>): List<R> = areas.filterNot(::isHidden)
+
+    /** True when a redaction area already covers all of [area]. */
+    fun isHidden(area: R): Boolean = ops.any { op ->
+        op is RegionOp && op.rect.let { c -> c.l <= area.l && c.t <= area.t && c.r >= area.r && c.b >= area.b }
+    }
+
+    /** Copies the picked words, or all the text when none are picked, line by line. */
+    fun copyText() {
+        val done = scan as? ScanState.Done ?: return
+        val text = done.lines
+            .map { line -> line.words.filter { pickedWords.isEmpty() || it in pickedWords } }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n") { words -> words.joinToString(" ") { it.text } }
+        if (text.isEmpty()) return
+        val clipboard = getApplication<Application>().getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("Text from image", text))
+        // Android 13 and later show their own confirmation.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) message = "Copied"
     }
 
     // ---- session: survives Android ending the process while the editor is in the background ----
@@ -279,6 +464,10 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
                     makePreview(loaded.bitmap, DRAFT_MAX_SIDE).let { (b, s) -> draft = b; draftScale = s }
                 }
                 image = loaded
+                scanJob?.cancel()
+                scan = ScanState.Idle
+                scannedImage = null
+                pickedWords = emptySet()
                 history = restore?.history ?: History()
                 ops = history.current
                 savedOps = restore?.savedOps ?: emptyList()
