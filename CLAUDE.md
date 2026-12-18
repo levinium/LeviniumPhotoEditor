@@ -27,6 +27,8 @@ facts that a new session on any computer needs on top of it.
   shrinking breaking JNI (Tesseract, ONNX Runtime) or serialization.
 - **Auto-hide uses `RegionMode.BOX`**, never pixelate or blur: those can be partly reversed
   (Depix and similar). Pixelate averages each block; it must never go back to sampling.
+- **Hidden text is covered past its box** (`model/TextCover.kt`, unit tested): Tesseract's box can
+  start inside the first letter, and 0.1.0 left the edge of a card's first digit showing.
 - **Tesseract comes from JitPack**, limited in `settings.gradle.kts` to its one group. Nothing
   else may come from JitPack. The English model is `assets/tessdata/eng.traineddata` from
   tessdata_fast, stored uncompressed (`noCompress`) and copied to `no_backup/ocr` on first use.

@@ -61,6 +61,7 @@ import com.levinium.photoeditor.model.ShapeKind
 import com.levinium.photoeditor.model.StepOp
 import com.levinium.photoeditor.model.StraightenOp
 import com.levinium.photoeditor.model.StrokeOp
+import com.levinium.photoeditor.model.TextCover
 import com.levinium.photoeditor.model.straightenDegrees
 import com.levinium.photoeditor.model.union
 import com.levinium.photoeditor.ocr.TextScanResult
@@ -135,8 +136,6 @@ private val SCAN_TURNS: List<List<Op>> = listOf(
 private const val SURE_CONFIDENCE = 80f
 private const val SURE_SCORE = 20f
 
-/** Pixelated areas reach this far past the text, as a fraction of its height. */
-private const val REDACT_PAD = 0.2f
 private const val FACE_SIDE_PAD = 0.15f
 private const val FACE_TOP_PAD = 0.3f
 private const val FACE_BOTTOM_PAD = 0.1f
@@ -258,7 +257,7 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
     val foundToHide: List<R>
         get() {
             val done = scan as? ScanState.Done ?: return emptyList()
-            return uncovered(done.hits.filter { it.kind in piiKinds }.map { padded(it.rect) })
+            return uncovered(done.hits.filter { it.kind in piiKinds }.map { TextCover.area(it.rect, scanWords) })
         }
 
     /**
@@ -342,7 +341,7 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
     /** Pixelates the picked words: one area per run of neighbouring picked words on a line. */
     fun hidePicked() {
         val done = scan as? ScanState.Done ?: return
-        hide(uncovered(done.lines.flatMap(::pickedRuns).map(::padded)))
+        hide(uncovered(done.lines.flatMap(::pickedRuns).map { TextCover.area(it, scanWords) }))
         pickedWords = emptySet()
     }
 
@@ -493,8 +492,6 @@ class EditorViewModel(app: Application, state: SavedStateHandle) : AndroidViewMo
         eraser.close()
         super.onCleared()
     }
-
-    private fun padded(r: R): R = r.inflate(min(r.width, r.height) * REDACT_PAD)
 
     private fun uncovered(areas: List<R>): List<R> = areas.filterNot(::isHidden)
 
