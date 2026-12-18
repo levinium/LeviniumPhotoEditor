@@ -63,8 +63,7 @@ SSNs, IBANs and account numbers. **Hide found** covers them all with solid boxes
 over any other words to hide or copy those too. **Faces** finds the faces in a photo and blurs,
 pixelates or boxes them, leaving alone any you tap.
 
-<img src="docs/screenshots/find-text.webp" width="280" alt="Find text outlining the email, phone number and card number in a chat">
-<img src="docs/screenshots/faces.webp" width="280" alt="Faces outlining three drawn people, with Blur, Pixelate and Box to choose from">
+<img src="docs/screenshots/find-text.webp" width="280" alt="Find text outlining the email, phone number and card number in a chat"> <img src="docs/screenshots/faces.webp" width="280" alt="Faces outlining three drawn people, with Blur, Pixelate and Box to choose from">
 
 Solid boxes are the default for text because blurred or pixelated text can sometimes be read
 back by software.
@@ -74,8 +73,7 @@ back by software.
 Paint over something and it is filled in from its surroundings, in about a second. Each erase is
 its own step, so undo brings the object back.
 
-<img src="docs/screenshots/erase-before.webp" width="280" alt="A brush stroke over a blue and white balloon, while erasing">
-<img src="docs/screenshots/erase-after.webp" width="280" alt="The same photo with that balloon gone and clean sky in its place">
+<img src="docs/screenshots/erase-before.webp" width="280" alt="A brush stroke over a blue and white balloon, while erasing"> <img src="docs/screenshots/erase-after.webp" width="280" alt="The same photo with that balloon gone and clean sky in its place">
 
 ## Mark it up
 
@@ -89,8 +87,7 @@ mark stays editable until you save: move it, resize it, recolour it, retype it.
 Brightness, contrast, highlights, shadows, saturation, warmth, tint and vignette, plus nine
 filters shown as live thumbnails of your photo, each with a strength slider.
 
-<img src="docs/screenshots/adjust.webp" width="280" alt="The Warmth slider turned up on a photo">
-<img src="docs/screenshots/filters.webp" width="280" alt="Filter thumbnails under a photo with the Vivid filter applied">
+<img src="docs/screenshots/adjust.webp" width="280" alt="The Warmth slider turned up on a photo"> <img src="docs/screenshots/filters.webp" width="280" alt="Filter thumbnails under a photo with the Vivid filter applied">
 
 ## Everything it does
 
