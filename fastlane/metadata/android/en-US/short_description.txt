@@ -1,1 +1,1 @@
-Offline photo and screenshot editor: crop, mark up, redact, erase
+Offline photo gallery and editor: view, crop, mark up, redact, erase

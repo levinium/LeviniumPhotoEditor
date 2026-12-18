@@ -1,13 +1,13 @@
 <img src="graphics/icon.png" width="72" alt="">
 
-# Levinium Photo Editor
+# Levinium Photos
 
-**A photo and screenshot editor for Android that never goes online: crop off the status bar,
-mark things up, hide personal details and faces, and erase what should not be there. The text
-reading, face finding and erasing all run on the phone.**
+**A photo gallery and editor for Android that never goes online: browse and share your photos,
+crop off the status bar, mark things up, hide personal details and faces, and erase what should
+not be there. The text reading, face finding and erasing all run on the phone.**
 
-[![download](https://img.shields.io/github/v/release/levinium/LeviniumPhotoEditor?label=download&sort=semver)](https://github.com/levinium/LeviniumPhotoEditor/releases/latest)
-[![downloads](https://img.shields.io/github/downloads/levinium/LeviniumPhotoEditor/total)](https://github.com/levinium/LeviniumPhotoEditor/releases)
+[![download](https://img.shields.io/github/v/release/levinium/LeviniumPhotos?label=download&sort=semver)](https://github.com/levinium/LeviniumPhotos/releases/latest)
+[![downloads](https://img.shields.io/github/downloads/levinium/LeviniumPhotos/total)](https://github.com/levinium/LeviniumPhotos/releases)
 ![platform](https://img.shields.io/badge/platform-Android%208.0%2B-3ddc84)
 ![license](https://img.shields.io/badge/license-GPL--3.0-blue)
 
@@ -17,14 +17,14 @@ reading, face finding and erasing all run on the phone.**
 
 ## Download
 
-Get the APK for your phone from the [latest release](https://github.com/levinium/LeviniumPhotoEditor/releases/latest):
+Get the APK for your phone from the [latest release](https://github.com/levinium/LeviniumPhotos/releases/latest):
 
 | File | For |
 |---|---|
-| `LeviniumPhotoEditor-<version>-arm64-v8a.apk` | Almost every phone from the last ten years. Pick this one if unsure. |
-| `LeviniumPhotoEditor-<version>-armeabi-v7a.apk` | Older 32-bit phones. |
-| `LeviniumPhotoEditor-<version>-x86_64.apk` | Emulators and Chromebooks with Intel or AMD processors. |
-| `LeviniumPhotoEditor-<version>-universal.apk` | Any of the above, at about one and a half times the size. |
+| `LeviniumPhotos-<version>-arm64-v8a.apk` | Almost every phone from the last ten years. Pick this one if unsure. |
+| `LeviniumPhotos-<version>-armeabi-v7a.apk` | Older 32-bit phones. |
+| `LeviniumPhotos-<version>-x86_64.apk` | Emulators and Chromebooks with Intel or AMD processors. |
+| `LeviniumPhotos-<version>-universal.apk` | Any of the above, at about one and a half times the size. |
 
 Your browser or file manager will warn you before installing an app from outside an app store,
 and Android will ask you to allow installs from that app once. That is expected for any APK
@@ -34,13 +34,20 @@ The app has **no network permission**: Android does not let it send anything any
 no Google Play Services either, so it runs on de-Googled phones such as GrapheneOS and
 LineageOS.
 
+### Coming from Levinium Photo Editor
+
+This app was called Levinium Photo Editor up to 0.1.1. The new name came with a new app ID, so
+Android installs it next to the old app instead of updating it. Remove the old one once this one
+is installed; your photos and saved copies stay where they are. In Obtainium, remove the old entry
+and add the address below.
+
 ### Updates
 
 The app cannot check for updates itself, because that would need the network. Two ways to get
 them:
 
 - **[Obtainium](https://github.com/ImranR98/Obtainium)**, a free app that watches GitHub
-  releases. Add `https://github.com/levinium/LeviniumPhotoEditor` and it tells you about new
+  releases. Add `https://github.com/levinium/LeviniumPhotos` and it tells you about new
   versions and installs them.
 - **F-Droid**: a submission is planned. It asks new apps for six months of public development or
   some proven users first. Until it is listed, use GitHub releases.
@@ -48,9 +55,21 @@ them:
 Releases are signed with a personal key, and Android will not install an update signed with a
 different key over an existing install.
 
+## Look through your photos
+
+**Recent** shows every photo, newest first, and **Folders** sorts them by where they are. Tap a
+photo to see it full screen, swipe to the next, and pinch or double-tap to zoom. **Edit** opens it
+in the editor. Hold a photo in the grid to select several and share or delete them together.
+
+<img src="docs/screenshots/gallery.webp" width="280" alt="The Recent tab with a grid of drawn balloon photos"> <img src="docs/screenshots/select.webp" width="280" alt="Three photos ticked in the grid, with Share and Delete at the top">
+
+Deleted photos go to Android's trash, where **Trash** in the menu can restore them for about 30
+days. Android 10 and older have no trash, so there the app warns that deleting is final. The
+gallery shows photos only, not videos.
+
 ## Made for screenshots
 
-Take a screenshot, tap **Edit** in its preview and pick Levinium Photo Editor. The crop works
+Take a screenshot, tap **Edit** in its preview and pick Levinium Photos. The crop works
 right at the edges of a full-screen screenshot, where other editors lose the bottom handle under
 the navigation bar. **Remove status bar** and **Remove nav bar** cut exactly this phone's bars in
 one tap.
@@ -94,11 +113,18 @@ filters shown as live thumbnails of your photo, each with a strength slider.
 
 - **Opens from anywhere.** Handles `ACTION_EDIT` and `ACTION_SEND` for `image/*`, so it shows
   up in the screenshot Edit picker and in share sheets; closing the photo returns to that app.
+  `ACTION_VIEW` opens an image from another app in the viewer.
 - **Its own gallery.** The launcher icon opens **Recent** (every photo, newest first) and
-  **Folders** (Camera, Screenshots, Download and the rest, with a count). Tap a photo to edit it;
-  closing it comes back here, and saved copies show up straight away. On Android 14 you can
+  **Folders** (Camera, Screenshots, Download and the rest, with a count). Saved copies show up
+  straight away. On Android 14 and later you can
   allow only the photos you choose. Without access, **Pick one photo instead** uses Android's
   photo picker, and **Browse files** (the folder icon) opens any image through the file picker.
+- **A full-screen viewer.** Swipe between photos, pinch or double-tap to zoom, tap to hide the
+  buttons, and share, edit, delete or see the details (name, folder, size, dimensions). After
+  you save an edited copy, the viewer shows that copy, so Share never sends the original by mistake.
+- **Several at once.** Hold a photo to start selecting, then share or delete the lot.
+- **Trash.** On Android 11 and later, deleted photos can be restored from the menu's Trash, or
+  deleted for good there. Android itself asks you to confirm each time.
 - **Non-destructive editing.** The document is the original bitmap plus an ordered list of
   operations. Nothing is baked in until you save, so every operation stays editable for the
   whole session: move or resize a box, recolour an arrow, retype a text, switch a blur to
@@ -149,9 +175,9 @@ filters shown as live thumbnails of your photo, each with a strength slider.
 
 ## Using it
 
-1. Take a screenshot and tap **Edit** in the screenshot preview, and pick **Levinium Photo
-   Editor** (choose *Always* to skip the picker next time). Or open the app and tap a photo in
-   **Recent** or **Folders**.
+1. Take a screenshot and tap **Edit** in the screenshot preview, and pick **Levinium
+   Photos** (choose *Always* to skip the picker next time). Or open the app, tap a photo in
+   **Recent** or **Folders**, and tap **Edit**.
 2. Pick a tool from the bottom bar. Only one tool is active at a time:
    - Rows that are wider than the screen show a fade and an arrow at each edge with more to
      see. Swipe the row, or tap the arrow.
@@ -187,17 +213,17 @@ filters shown as live thumbnails of your photo, each with a strength slider.
 Requirements: JDK 17 or newer and the Android SDK (API 36).
 
 ```sh
-./gradlew assembleDebug        # app/build/outputs/apk/debug/levinium-photo-editor-<version>-<abi>-debug.apk
+./gradlew assembleDebug        # app/build/outputs/apk/debug/levinium-photos-<version>-<abi>-debug.apk
 ./gradlew assembleProfile      # the release build (R8-shrunk), debug-signed, as .profile
 ./gradlew testDebugUnitTest    # unit tests
 ./gradlew detekt               # static analysis (config shared with Levinium Messages)
-adb install -r app/build/outputs/apk/debug/levinium-photo-editor-*-debug.apk
+adb install -r app/build/outputs/apk/debug/levinium-photos-*-debug.apk
 ```
 
 If the project sits in a synced folder (OneDrive, Dropbox), the sync client locks and offloads
 files in `build/` and Gradle fails with "not a regular file" or "access denied". Add
 `build.root=<a folder outside the sync>` to `local.properties` and all build output goes there
-(`<build.root>/LeviniumPhotoEditor/app/outputs/apk/...`).
+(`<build.root>/LeviniumPhotos/app/outputs/apk/...`).
 
 Debug builds are debuggable, so Android runs them mostly interpreted: colour adjustments there
 are roughly 100 times slower than in a release build. Judge speed on the `profile` build; debug
@@ -206,7 +232,7 @@ and profile builds log each render's size and time under the `LeviniumRender` ta
 The build follows the Levinium Messages conventions: Kotlin 2.4.10, AGP 9.3.1, compile and
 target SDK 36, min SDK 26, Java 17, a version catalog in `gradle/libs.versions.toml`, and the
 package id in `gradle.properties` (`APPLICATION_ID`). Debug builds install as
-`com.levinium.photoeditor.debug` next to a release build.
+`com.levinium.photos.debug` next to a release build.
 
 Release builds are signed when a `keystore.properties` file (`keyAlias`, `keyPassword`,
 `storeFile`, `storePassword`; see `keystore.properties_sample`) is present at the project root, or where a
@@ -223,7 +249,9 @@ named as on the releases page, to `<build dir>/dist`. Each APK's version code is
 | Edit model (operations) | `model/Ops.kt` |
 | Orientation from rotate/flip ops | `model/Geometry.kt` |
 | Undo/redo, step names, history list | `model/History.kt`, `model/EditSteps.kt` (unit tested), `ui/History.kt` |
-| Gallery start screen | `ui/GalleryScreen.kt`, `GalleryViewModel.kt`, `io/MediaLibrary.kt`, `io/Thumbnails.kt` |
+| Gallery start screen | `ui/GalleryScreen.kt`, `ui/GalleryBars.kt`, `ui/PhotoGrid.kt`, `GalleryViewModel.kt`, `io/MediaLibrary.kt`, `io/Thumbnails.kt` |
+| Full-screen viewer and zoom | `ui/ViewerScreen.kt`, `ui/ZoomImage.kt`, `model/Zoom.kt` (unit tested) |
+| Deleting and restoring | `PhotoRemover.kt` |
 | Session kept across process death | `model/Session.kt` (unit tested), `io/SessionStore.kt` |
 | Crop hit-testing and dragging | `model/CropMath.kt` (unit tested) |
 | Rendering, blur, pixelate | `render/Renderer.kt` |

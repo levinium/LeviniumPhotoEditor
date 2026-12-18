@@ -67,11 +67,11 @@
     <ID>ReturnCount:EditorCanvas.kt$private fun grabHandle(op: Op, map: ViewMap, rendered: Rendered, at: Offset, slop: Float): Grab?</ID>
     <ID>TooGenericExceptionCaught:EditorViewModel.kt$EditorViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ImageIo.kt$ImageIo$e: Exception</ID>
-    <ID>TooManyFunctions:EditorCanvas.kt$com.levinium.photoeditor.ui.EditorCanvas.kt</ID>
+    <ID>TooManyFunctions:EditorCanvas.kt$com.levinium.photos.ui.EditorCanvas.kt</ID>
     <ID>TooManyFunctions:EditorViewModel.kt$EditorViewModel : AndroidViewModel</ID>
     <ID>TooManyFunctions:ImageIo.kt$ImageIo</ID>
     <ID>TooManyFunctions:Renderer.kt$Renderer</ID>
-    <ID>TooManyFunctions:Tools.kt$com.levinium.photoeditor.ui.Tools.kt</ID>
+    <ID>TooManyFunctions:Tools.kt$com.levinium.photos.ui.Tools.kt</ID>
     <ID>ViewModelForwarding:EditorScreen.kt$EditorCanvas(vm, Modifier.weight(1f))</ID>
     <ID>ViewModelForwarding:EditorScreen.kt$TextDialog(vm, draft.text)</ID>
     <ID>ViewModelForwarding:EditorScreen.kt$ToolBar(vm)</ID>

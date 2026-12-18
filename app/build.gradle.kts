@@ -27,7 +27,7 @@ val leviniumVersionName = project.property("LEVINIUM_VERSION_NAME").toString()
 val leviniumVersionCode = project.property("LEVINIUM_VERSION_CODE").toString().toInt()
 
 base {
-    archivesName = "levinium-photo-editor-$leviniumVersionName"
+    archivesName = "levinium-photos-$leviniumVersionName"
 }
 
 // One APK per processor type, plus a universal one. Each gets its own version code (the
@@ -152,14 +152,14 @@ androidComponents {
     }
 }
 
-// Release APKs under the names GitHub Releases shows: LeviniumPhotoEditor-0.1.0-arm64-v8a.apk.
+// Release APKs under the names GitHub Releases shows: LeviniumPhotos-0.1.0-arm64-v8a.apk.
 tasks.register<Copy>("releaseApks") {
     dependsOn("assembleRelease")
     from(layout.buildDirectory.dir("outputs/apk/release"))
     include("*.apk")
     into(layout.buildDirectory.dir("dist"))
     rename { name ->
-        name.replace("levinium-photo-editor-", "LeviniumPhotoEditor-")
+        name.replace("levinium-photos-", "LeviniumPhotos-")
             .replace("-release", "")
     }
 }

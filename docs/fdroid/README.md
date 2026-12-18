@@ -1,6 +1,6 @@
 # Getting into F-Droid
 
-`com.levinium.photoeditor.yml` is a draft of the build recipe F-Droid keeps for the app in its
+`com.levinium.photos.yml` is a draft of the build recipe F-Droid keeps for the app in its
 [fdroiddata](https://gitlab.com/fdroid/fdroiddata) repository. F-Droid builds the app from this
 repository's source itself, one APK per processor type, using `-Pabi=<abi>` (see
 `app/build.gradle.kts`).
@@ -15,7 +15,7 @@ reproducible builds if possible (choosing F-Droid's own key instead cannot be ch
 Before submitting:
 
 1. Publish the release on GitHub first, tagged `v<version>`; the recipe builds that tag.
-2. Try the recipe with fdroidserver (`fdroid build -v -l com.levinium.photoeditor`) in F-Droid's
+2. Try the recipe with fdroidserver (`fdroid build -v -l com.levinium.photos`) in F-Droid's
    build container. Things likely to need attention:
    - Tesseract4Android comes from JitPack and ONNX Runtime from Maven Central as prebuilt
      libraries. F-Droid's inclusion policy accepts libraries from those repositories, but the
@@ -23,7 +23,7 @@ Before submitting:
    - The `.onnx` and `.traineddata` model files in `app/src/main/assets` are binary. They are
      MIT and Apache-2.0 licensed; their licences are beside them and listed in the app's About
      screen.
-3. Open a merge request on fdroiddata adding the recipe as `metadata/com.levinium.photoeditor.yml`
+3. Open a merge request on fdroiddata adding the recipe as `metadata/com.levinium.photos.yml`
    (from a GitLab account).
 
 ## Signed with our key (reproducible builds)

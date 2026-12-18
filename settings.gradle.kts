@@ -16,5 +16,5 @@ dependencyResolutionManagement {
         }
     }
 }
-rootProject.name = "LeviniumPhotoEditor"
+rootProject.name = "LeviniumPhotos"
 include(":app")

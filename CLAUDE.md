@@ -1,4 +1,4 @@
-# Levinium Photo Editor: notes for Claude
+# Levinium Photos: notes for Claude
 
 The README covers features, build commands and the code layout. These are the rules and
 facts that a new session on any computer needs on top of it.
@@ -61,7 +61,7 @@ facts that a new session on any computer needs on top of it.
   `<build dir>/dist`. 32-bit x86 libraries are excluded from packaging.
 - **The About screen lists every bundled third-party part** (`ui/About.kt`, licence texts in
   `assets/licenses` and `assets/models`). Add a dependency there when you add one to the build.
-- **Releases match Levinium Messages:** GitHub releases on `levinium/LeviniumPhotoEditor` only,
+- **Releases match Levinium Messages:** GitHub releases on `levinium/LeviniumPhotos` only,
   tag `v<version>`, notes in `docs/release-notes/<version>.md`, F-Droid text and pictures in
   `fastlane/metadata/android/en-US` (changelog per version code), README screenshots in
   `docs/screenshots`. Screenshots use synthetic images only (no real faces, no real data).
@@ -72,12 +72,21 @@ facts that a new session on any computer needs on top of it.
   not mapped.
 - **Back closes the innermost thing first.** A photo opens on `Tool.NONE`. Back (or tapping the
   open tool) returns to `NONE`; Back on `NONE` closes the photo, asking Save copy / Discard /
-  Cancel when `isDirty`. Closing returns to the gallery, or ends the activity when another app
+  Cancel when `isDirty`. Closing returns to the viewer or gallery it was opened from, or ends the activity when another app
   sent the photo (`EditorActivity.broughtImage`). Keep `NONE` handled in every `when (vm.tool)`.
 - **The gallery reads MediaStore** with `READ_MEDIA_IMAGES` (plus `READ_MEDIA_VISUAL_USER_SELECTED`
   on 14+, `READ_EXTERNAL_STORAGE` up to 32). It is optional: the system photo picker and
   `OpenDocument` stay as ways in that need no permission. No image-loading library: thumbnails
-  come from `ContentResolver.loadThumbnail` with an `LruCache`.
+  come from `ContentResolver.loadThumbnail` with an `LruCache`. Photos only, no videos.
+- **The app was Levinium Photo Editor (`com.levinium.photoeditor`) up to 0.1.1.** The local folder may
+  still have the old name. Leave the old release notes and changelogs as they are.
+- **Deleting goes through `PhotoRemover`.** Android 11+: `createTrashRequest`, where Android's own dialog
+  is the confirmation, so add no second one. Android 8 to 10 have no trash: `DeleteDialog` warns that
+  it is final, then deletes one by one (Android 10 asks per photo via `RecoverableSecurityException`).
+- **Viewer gestures share with the pager** (`ui/ZoomImage.kt`): one finger is left unconsumed when the
+  photo is not zoomed or is at its edge, so the pager can turn the page. Zoom maths is `model/Zoom.kt`.
+- **After Save copy, the viewer shows the copy, not the original** (`GalleryViewModel.viewCopy`). Going
+  back to the original put its Share button one tap from sending what had just been hidden.
 - **Undo names its step** from the before/after op lists (`model/EditSteps.kt`, unit tested), so
   a new op type needs a name there. Multi-op actions (Hide found, Hide faces) must stay one
   `commit` so they undo as one step.
@@ -95,7 +104,7 @@ frame. `CropMathTest` covers on-edge, just above, just below and far below.
 
 This checkout lives in OneDrive on the main computer. OneDrive offloads and locks files in
 `build/`, which breaks Gradle, so `local.properties` there sets `build.root` to a `.build` folder in
-the user's home folder, and APKs land in `<build.root>/LeviniumPhotoEditor/app/outputs/apk/`.
+the user's home folder, and APKs land in `<build.root>/LeviniumPhotos/app/outputs/apk/`.
 Check `local.properties` for the line; without it, APKs are in `app/build/outputs/apk/` as usual.
 
 ## Testing
@@ -111,10 +120,10 @@ Real phone, when one is plugged in: Pixel 10 Pro XL on GrapheneOS, 1080 x 2404, 
 navigation, over adb. Ask before using it.
 
 ```sh
-adb install -r <build dir>/outputs/apk/debug/levinium-photo-editor-*-debug.apk
+adb install -r <build dir>/outputs/apk/debug/levinium-photos-*-debug.apk
 # open an image from MediaStore by id, as the screenshot Edit button does
 adb shell am start -a android.intent.action.EDIT -d content://media/external/images/media/<id> \
-  -t image/png --grant-read-uri-permission -n com.levinium.photoeditor.debug/com.levinium.photoeditor.EditorActivity
+  -t image/png --grant-read-uri-permission -n com.levinium.photos.debug/com.levinium.photos.EditorActivity
 adb shell input swipe 700 1885 700 1600 500   # drag starting just below the bottom edge
 ```
 
@@ -128,6 +137,6 @@ Never open the user's own photos. Delete the test image and its saved copy after
 For Find text, generate a screenshot-sized PNG with made-up personal data (example.com,
 555 numbers, the 4111 1111 1111 1111 test card), never a real screenshot.
 
-To test process death: edit, press Home, `adb shell am kill com.levinium.photoeditor.debug`, then
+To test process death: edit, press Home, `adb shell am kill com.levinium.photos.debug`, then
 reopen it from Recents (`input keyevent KEYCODE_APP_SWITCH`, tap the card). Session files are in
-`adb shell run-as com.levinium.photoeditor.debug ls no_backup/sessions`.
+`adb shell run-as com.levinium.photos.debug ls no_backup/sessions`.

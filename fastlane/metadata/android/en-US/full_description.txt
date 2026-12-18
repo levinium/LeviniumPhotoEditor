@@ -1,8 +1,15 @@
-A photo and screenshot editor that never goes online. It has no network permission, needs no Google Play Services, and does its text reading, face finding and erasing on the phone.
+A photo gallery and editor that never goes online. It has no network permission, needs no Google Play Services, and does its text reading, face finding and erasing on the phone.
+
+<b>Your photos</b>
+<ul>
+<li>Browse recent photos and folders, and view them full screen with swipe and zoom.</li>
+<li>Select several to share or delete together, and restore deleted photos from the trash (Android 11 and later).</li>
+<li>Shows photos only, not videos.</li>
+</ul>
 
 <b>Made for screenshots</b>
 <ul>
-<li>Pick it from the screenshot Edit button or any share sheet, or open it to browse your recent photos and folders.</li>
+<li>Pick it from the screenshot Edit button or any share sheet.</li>
 <li>A crop that works right at the edges of a full-screen screenshot.</li>
 <li>Remove status bar and Remove nav bar cut this phone's bars in one tap.</li>
 </ul>

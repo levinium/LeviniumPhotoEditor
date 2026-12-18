@@ -2,9 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- No INTERNET permission: the editor never talks to the network. -->
+    <!-- No INTERNET permission: the app never talks to the network. -->
 
-    <!-- Only Android 8 and 9 need this to write a copy into Pictures/Edited. -->
+    <!-- Only Android 8 and 9 need this to write a copy into Pictures/Edited and to delete photos. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28"
@@ -23,7 +23,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.LeviniumPhotoEditor">
+        android:theme="@style/Theme.LeviniumPhotos">
 
         <activity
             android:name=".EditorActivity"
@@ -38,6 +38,12 @@
 
             <intent-filter android:label="@string/edit_with">
                 <action android:name="android.intent.action.EDIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
             </intent-filter>

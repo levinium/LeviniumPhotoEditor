@@ -1,0 +1,6 @@
+New name: Levinium Photo Editor is now Levinium Photos. It installs as a separate app, so remove the old one afterwards.
+
+- View photos full screen: swipe, pinch or double-tap to zoom.
+- Share, edit or delete from the viewer.
+- Hold a photo to select several to share or delete.
+- Restore deleted photos from Trash (Android 11 and later).
