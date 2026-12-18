@@ -5,16 +5,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -32,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.levinium.photos.GalleryTab
 import com.levinium.photos.GalleryViewModel
+import com.levinium.photos.Removal
 import com.levinium.photos.io.MediaAccess
 
 /** The start screen: recent photos, folders and the trash. Tap a photo to view it, hold to select. */
@@ -78,7 +84,9 @@ fun GalleryScreen(vm: GalleryViewModel, actions: GalleryActions, modifier: Modif
         Column(Modifier.fillMaxSize().padding(padding)) {
             when {
                 vm.access == MediaAccess.NONE -> NoAccess(actions)
-                vm.trashOpen -> if (vm.shown.isEmpty()) TrashEmpty() else photos { TrashNote() }
+                vm.trashOpen -> if (vm.shown.isEmpty()) TrashEmpty() else photos {
+                    TrashNote(onEmpty = { actions.remove(vm.shown, Removal.FOREVER) }.takeUnless { selecting })
+                }
                 folder != null -> places.SaveableStateProvider("folder ${folder.id}") { photos(banner) }
                 else -> {
                     Tabs(vm.tab, vm::pickTab)
@@ -128,12 +136,28 @@ private fun partialBanner(vm: GalleryViewModel, actions: GalleryActions): (@Comp
     }
 
 @Composable
-private fun TrashNote() {
-    Text(
-        "Android deletes these for good after about 30 days. Tap photos to restore them.",
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-    )
+private fun TrashNote(onEmpty: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Android deletes these for good after about 30 days. Tap photos to restore them.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        // Off while selecting, when Delete in the top bar takes only the ticked photos.
+        FilledTonalButton(onClick = { onEmpty?.invoke() }, enabled = onEmpty != null) {
+            Icon(
+                Icons.Filled.DeleteForever,
+                contentDescription = null,
+                modifier = Modifier.size(ButtonDefaults.IconSize),
+            )
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            Text("Empty trash")
+        }
+    }
 }
 
 @Composable

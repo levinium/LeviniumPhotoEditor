@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,6 +21,9 @@ import com.levinium.photos.io.MediaImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** The most photos Android takes in one trash or delete request. */
+private const val MOST_AT_ONCE = 2000
 
 /** What to do with photos the user wants gone, or back. */
 enum class Removal(val done: String) {
@@ -47,7 +51,10 @@ class PhotoRemover(private val activity: ComponentActivity, private val onChange
         activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             when {
                 result.resultCode != Activity.RESULT_OK -> finish(total - left.size)
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> finish(total)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                    left = left.drop(MOST_AT_ONCE)
+                    if (left.isEmpty()) finish(total) else askAboutLeft()
+                }
                 else -> deleteLeft()
             }
         }
@@ -63,19 +70,28 @@ class PhotoRemover(private val activity: ComponentActivity, private val onChange
         left = images
         total = images.size
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val uris = images.map { it.uri }
-            val resolver = activity.contentResolver
-            runCatching {
-                val request = when (what) {
-                    Removal.TRASH -> MediaStore.createTrashRequest(resolver, uris, true)
-                    Removal.RESTORE -> MediaStore.createTrashRequest(resolver, uris, false)
-                    Removal.FOREVER -> MediaStore.createDeleteRequest(resolver, uris)
-                }
-                ask(request.intentSender)
-            }.onFailure { toast("Could not change so many photos at once. Try fewer.") }
+            askAboutLeft()
         } else {
             kind = Removal.FOREVER
             toConfirm = images
+        }
+    }
+
+    /** Has Android ask about the photos left, as many at a time as it accepts. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun askAboutLeft() {
+        val uris = left.take(MOST_AT_ONCE).map { it.uri }
+        val resolver = activity.contentResolver
+        runCatching {
+            val request = when (kind) {
+                Removal.TRASH -> MediaStore.createTrashRequest(resolver, uris, true)
+                Removal.RESTORE -> MediaStore.createTrashRequest(resolver, uris, false)
+                Removal.FOREVER -> MediaStore.createDeleteRequest(resolver, uris)
+            }
+            ask(request.intentSender)
+        }.onFailure {
+            toast("Android refused to change these photos")
+            finish(total - left.size)
         }
     }
 

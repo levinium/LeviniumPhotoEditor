@@ -1,0 +1,1 @@
+- Empty trash: delete everything in the trash for good with one button (Android 11 and later).

@@ -13,27 +13,27 @@ RepoType: git
 Repo: https://github.com/levinium/LeviniumPhotos.git
 
 Builds:
-  - versionName: 0.2.0
-    versionCode: 2001
-    commit: v0.2.0
+  - versionName: 0.2.1
+    versionCode: 2011
+    commit: v0.2.1
     subdir: app
     gradle:
       - release
     gradleprops:
       - abi=armeabi-v7a
 
-  - versionName: 0.2.0
-    versionCode: 2002
-    commit: v0.2.0
+  - versionName: 0.2.1
+    versionCode: 2012
+    commit: v0.2.1
     subdir: app
     gradle:
       - release
     gradleprops:
       - abi=arm64-v8a
 
-  - versionName: 0.2.0
-    versionCode: 2003
-    commit: v0.2.0
+  - versionName: 0.2.1
+    versionCode: 2013
+    commit: v0.2.1
     subdir: app
     gradle:
       - release
@@ -47,5 +47,5 @@ VercodeOperation:
   - 10*%c+2
   - 10*%c+3
 UpdateCheckData: gradle.properties|LEVINIUM_VERSION_CODE=(\d+)|.*|LEVINIUM_VERSION_NAME=(.+)
-CurrentVersion: 0.2.0
-CurrentVersionCode: 2003
+CurrentVersion: 0.2.1
+CurrentVersionCode: 2013

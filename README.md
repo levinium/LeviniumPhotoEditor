@@ -64,7 +64,7 @@ in the editor. Hold a photo in the grid to select several and share or delete th
 <img src="docs/screenshots/gallery.webp" width="280" alt="The Recent tab with a grid of drawn balloon photos"> <img src="docs/screenshots/select.webp" width="280" alt="Three photos ticked in the grid, with Share and Delete at the top">
 
 Deleted photos go to Android's trash, where **Trash** in the menu can restore them for about 30
-days. Android 10 and older have no trash, so there the app warns that deleting is final. The
+days, or empty it. Android 10 and older have no trash, so there the app warns that deleting is final. The
 gallery shows photos only, not videos.
 
 ## Made for screenshots
@@ -124,7 +124,7 @@ filters shown as live thumbnails of your photo, each with a strength slider.
   you save an edited copy, the viewer shows that copy, so Share never sends the original by mistake.
 - **Several at once.** Hold a photo to start selecting, then share or delete the lot.
 - **Trash.** On Android 11 and later, deleted photos can be restored from the menu's Trash, or
-  deleted for good there. Android itself asks you to confirm each time.
+  deleted for good there, one by one or all together with **Empty trash**. Android itself asks you to confirm each time.
 - **Non-destructive editing.** The document is the original bitmap plus an ordered list of
   operations. Nothing is baked in until you save, so every operation stays editable for the
   whole session: move or resize a box, recolour an arrow, retype a text, switch a blur to
