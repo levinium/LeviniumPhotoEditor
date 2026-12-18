@@ -1,17 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Crop frame with a pen stroke, inside the 72dp adaptive-icon safe zone. -->
+<!-- A crop frame around Levinium's Le, with the letters and line weight of the Levinium Messages icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
+    android:viewportWidth="512"
+    android:viewportHeight="512">
     <path
         android:fillColor="#00000000"
+        android:pathData="M172,134 V340 H378"
+        android:strokeWidth="14"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:pathData="M42,32 L42,66 L76,66 M32,42 L66,42 L66,76" />
+        android:strokeLineJoin="miter" />
     <path
-        android:fillColor="#FFFFC857"
-        android:pathData="M70,30 l8,8 -20,20 -10,2 2,-10z" />
+        android:fillColor="#00000000"
+        android:pathData="M134,172 H340 V378"
+        android:strokeWidth="14"
+        android:strokeColor="#FFFFC857"
+        android:strokeLineJoin="miter" />
+    <group
+        android:pivotX="256"
+        android:pivotY="242.5"
+        android:scaleX="1.1"
+        android:scaleY="1.1"
+        android:translateY="13.5">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M249.82,280.7 L203.51,280.7 L203.51,202.94 L221.02,202.94 L221.02,266.5 L249.82,266.5 Z M308.49,257.82 L272.27,257.82 C272.85,265.88 277.93,269.91 287.51,269.91 C293.62,269.91 298.99,268.47 303.61,265.57 L303.61,277.94 C298.48,280.69 291.81,282.06 283.6,282.06 C274.64,282.06 267.68,279.57 262.72,274.6 C257.77,269.63 255.3,262.7 255.3,253.81 C255.3,244.59 257.97,237.29 263.32,231.9 C268.67,226.51 275.25,223.82 283.06,223.82 C291.16,223.82 297.42,226.22 301.85,231.03 C306.28,235.84 308.49,242.36 308.49,250.61 Z M292.6,247.3 C292.6,239.35 289.39,235.37 282.95,235.37 C280.2,235.37 277.83,236.51 275.82,238.79 C273.81,241.06 272.59,243.9 272.16,247.3 Z" />
+    </group>
 </vector>

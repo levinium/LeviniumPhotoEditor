@@ -64,7 +64,9 @@ facts that a new session on any computer needs on top of it.
 - **Releases match Levinium Messages:** GitHub releases on `levinium/LeviniumPhotos` only,
   tag `v<version>`, notes in `docs/release-notes/<version>.md`, F-Droid text and pictures in
   `fastlane/metadata/android/en-US` (changelog per version code), README screenshots in
-  `docs/screenshots`. Screenshots use synthetic images only (no real faces, no real data).
+  `docs/screenshots`. Screenshots are taken in dark mode (`cmd uimode night yes`) and use synthetic images only (no real faces, no real data).
+- **The icon** is a crop frame around the "Le" of Levinium Messages' icon (same letters and line weight),
+  near-black `#0E0F12` with one amber `#FFC857` half. `graphics/icon.svg` is the master for the PNGs.
 - **Straighten turns the photo, not the frame.** `StraightenOp` acts on source pixels first
   (`Geometry.imageMatrix`) and zooms to cover; draw-op coordinates are straightened source
   pixels, so `EditorViewModel.straightenedOps` maps them (`DrawOp.mapped`) whenever the angle
