@@ -5,6 +5,13 @@
 repository's source itself, one APK per processor type, using `-Pabi=<abi>` (see
 `app/build.gradle.kts`).
 
+F-Droid asks for at least six months of public development before a new app is submitted (its
+inclusion policy, read 2026-12-18), unless the app is proven to have some users or its author
+already maintains other apps on F-Droid. This repository went public on 2026-12-17, so without an
+exception the earliest date is 2027-06-17. Their merge request checklist also wants, beyond the draft recipe here: `AuthorName`, the
+full commit hash in `commit`, only the latest version, `gradle: yes`, specific categories, and
+reproducible builds if possible (choosing F-Droid's own key instead cannot be changed later).
+
 Before submitting:
 
 1. Publish the release on GitHub first, tagged `v<version>`; the recipe builds that tag.

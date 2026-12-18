@@ -42,7 +42,8 @@ them:
 - **[Obtainium](https://github.com/ImranR98/Obtainium)**, a free app that watches GitHub
   releases. Add `https://github.com/levinium/LeviniumPhotoEditor` and it tells you about new
   versions and installs them.
-- **F-Droid**: a submission is planned. Until it is listed, use GitHub releases.
+- **F-Droid**: a submission is planned. It asks new apps for six months of public development or
+  some proven users first. Until it is listed, use GitHub releases.
 
 Releases are signed with a personal key, and Android will not install an update signed with a
 different key over an existing install.
