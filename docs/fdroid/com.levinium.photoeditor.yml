@@ -13,27 +13,27 @@ RepoType: git
 Repo: https://github.com/levinium/LeviniumPhotoEditor.git
 
 Builds:
-  - versionName: 0.1.0
-    versionCode: 1001
-    commit: v0.1.0
+  - versionName: 0.1.1
+    versionCode: 1011
+    commit: v0.1.1
     subdir: app
     gradle:
       - release
     gradleprops:
       - abi=armeabi-v7a
 
-  - versionName: 0.1.0
-    versionCode: 1002
-    commit: v0.1.0
+  - versionName: 0.1.1
+    versionCode: 1012
+    commit: v0.1.1
     subdir: app
     gradle:
       - release
     gradleprops:
       - abi=arm64-v8a
 
-  - versionName: 0.1.0
-    versionCode: 1003
-    commit: v0.1.0
+  - versionName: 0.1.1
+    versionCode: 1013
+    commit: v0.1.1
     subdir: app
     gradle:
       - release
@@ -47,5 +47,5 @@ VercodeOperation:
   - 10*%c+2
   - 10*%c+3
 UpdateCheckData: gradle.properties|LEVINIUM_VERSION_CODE=(\d+)|.*|LEVINIUM_VERSION_NAME=(.+)
-CurrentVersion: 0.1.0
-CurrentVersionCode: 1003
+CurrentVersion: 0.1.1
+CurrentVersionCode: 1013

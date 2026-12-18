@@ -1,0 +1,5 @@
+Privacy fix: please update.
+
+- Find text: the box over a hidden number, email or word could start slightly late and leave the edge of its first letter or digit showing. Boxes now reach past both ends of the text.
+
+If you hid text with 0.1.0, zoom in on the saved copy and check it.
