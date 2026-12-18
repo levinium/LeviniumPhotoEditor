@@ -11,7 +11,13 @@ plugins {
     alias(libs.plugins.detekt)
 }
 
-val keystorePropertiesFile: File = rootProject.file("keystore.properties")
+// Signing settings: keystore.properties at the project root, or the file that the optional
+// `keystore.properties=<path>` line in local.properties names, to keep the key out of the project.
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.let { file -> file.inputStream().use { load(it) } }
+}
+val keystorePropertiesFile: File =
+    rootProject.file(localProperties.getProperty("keystore.properties") ?: "keystore.properties")
 val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))

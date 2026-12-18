@@ -205,7 +205,8 @@ package id in `gradle.properties` (`APPLICATION_ID`). Debug builds install as
 `com.levinium.photoeditor.debug` next to a release build.
 
 Release builds are signed when a `keystore.properties` file (`keyAlias`, `keyPassword`,
-`storeFile`, `storePassword`; see `keystore.properties_sample`) is present at the project root.
+`storeFile`, `storePassword`; see `keystore.properties_sample`) is present at the project root, or where a
+`keystore.properties=<path>` line in `local.properties` points.
 `./gradlew releaseApks` builds one APK per processor type plus a universal one and copies them,
 named as on the releases page, to `<build dir>/dist`. Each APK's version code is the
 `LEVINIUM_VERSION_CODE` times 10 plus 0 (universal), 1 (armeabi-v7a), 2 (arm64-v8a) or
