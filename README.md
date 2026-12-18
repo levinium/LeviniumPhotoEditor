@@ -11,7 +11,9 @@ reading, face finding and erasing all run on the phone.**
 ![platform](https://img.shields.io/badge/platform-Android%208.0%2B-3ddc84)
 ![license](https://img.shields.io/badge/license-GPL--3.0-blue)
 
-<img src="docs/screenshots/find-text.png" width="320" alt="Find text outlining the emails, phone numbers and card number in a screenshot">
+| Hide details | Blur faces | Erase | Filters |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/find-text-hidden.webp" width="200" alt="A chat with the email, phone number and card number covered by black boxes"> | <img src="docs/screenshots/faces-hidden.webp" width="200" alt="Three drawn people with their faces blurred"> | <img src="docs/screenshots/erase-after.webp" width="200" alt="A balloon photo after one balloon was erased, leaving clean sky"> | <img src="docs/screenshots/filters.webp" width="200" alt="The balloon photo with the Vivid filter applied"> |
 
 ## Download
 
@@ -52,7 +54,7 @@ right at the edges of a full-screen screenshot, where other editors lose the bot
 the navigation bar. **Remove status bar** and **Remove nav bar** cut exactly this phone's bars in
 one tap.
 
-<img src="docs/screenshots/crop.png" width="320" alt="The crop frame after Remove status bar and Remove nav bar, with personal details covered">
+<img src="docs/screenshots/crop.webp" width="280" alt="The crop frame after Remove status bar and Remove nav bar, on a full-screen weather screenshot">
 
 ## Hide personal details before you share
 
@@ -60,6 +62,9 @@ one tap.
 SSNs, IBANs and account numbers. **Hide found** covers them all with solid boxes; tap or drag
 over any other words to hide or copy those too. **Faces** finds the faces in a photo and blurs,
 pixelates or boxes them, leaving alone any you tap.
+
+<img src="docs/screenshots/find-text.webp" width="280" alt="Find text outlining the email, phone number and card number in a chat">
+<img src="docs/screenshots/faces.webp" width="280" alt="Faces outlining three drawn people, with Blur, Pixelate and Box to choose from">
 
 Solid boxes are the default for text because blurred or pixelated text can sometimes be read
 back by software.
@@ -69,22 +74,23 @@ back by software.
 Paint over something and it is filled in from its surroundings, in about a second. Each erase is
 its own step, so undo brings the object back.
 
-<img src="docs/screenshots/erase-before.png" width="320" alt="A brush stroke over a red ball on grass, while erasing">
-<img src="docs/screenshots/erase-after.png" width="320" alt="The same photo with the ball gone">
+<img src="docs/screenshots/erase-before.webp" width="280" alt="A brush stroke over a blue and white balloon, while erasing">
+<img src="docs/screenshots/erase-after.webp" width="280" alt="The same photo with that balloon gone and clean sky in its place">
 
 ## Mark it up
 
 Pen, highlighter, boxes and ellipses, arrows, text and numbered steps, in eight colours. Every
 mark stays editable until you save: move it, resize it, recolour it, retype it.
 
-<img src="docs/screenshots/markup.png" width="320" alt="An arrow, a text label and a numbered step on a photo">
+<img src="docs/screenshots/markup.webp" width="280" alt="A white arrow and the words Our ride! pointing at a balloon">
 
 ## Adjust and filter
 
 Brightness, contrast, highlights, shadows, saturation, warmth, tint and vignette, plus nine
 filters shown as live thumbnails of your photo, each with a strength slider.
 
-<img src="docs/screenshots/filters.png" width="320" alt="Filter thumbnails under a photo with the Warm filter applied">
+<img src="docs/screenshots/adjust.webp" width="280" alt="The Warmth slider turned up on a photo">
+<img src="docs/screenshots/filters.webp" width="280" alt="Filter thumbnails under a photo with the Vivid filter applied">
 
 ## Everything it does
 
